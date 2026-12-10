@@ -25,38 +25,50 @@
         {
           "id": "S1.1",
           "title": "Walking skeleton: G0-G7 green on starter project",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T13:00Z after: NEON_VERIFY PASS session=S1 gates=G0,G1,G2,G3,G4,G5,G6,G7 skipped=none elapsed=17s"
+          ]
         },
         {
           "id": "S1.2",
           "title": "Deterministic sim core (BattleSim, entities, damage model, catalog)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T13:04Z after: NEON_VERIFY PASS session=S1 gates=G0,G1,G2,G3,G4,G5,G6,G7 skipped=none elapsed=16s"
+          ]
         },
         {
           "id": "S1.3",
           "title": "Three batteries (Flak, Plasma Nova cloud, Twin-Rail) + AUTO select",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T13:05Z after: NEON_VERIFY PASS session=S1 gates=G0,G1,G2,G3,G4,G5,G6,G7 skipped=none elapsed=18s"
+          ]
         },
         {
           "id": "S1.4",
           "title": "Playfield, neon look, any-aspect layout",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T17:28Z after: NEON_VERIFY PASS session=S1 gates=G0,G1,G2,G3,G4,G5,G6,G7 skipped=none elapsed=26s"
+          ]
         },
         {
           "id": "S1.5",
           "title": "Core loop + acceptance harness (3 batteries, intercept, game over)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T17:30Z after: NEON_VERIFY PASS session=S1 gates=G0,G1,G2,G3,G4,G5,G6,G7 skipped=none elapsed=25s"
+          ]
         },
         {
           "id": "S1.6",
           "title": "Ship check: smoke fires shots, local-run docs, iOS preset",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T17:31Z after: NEON_VERIFY PASS session=S1 gates=G0,G1,G2,G3,G4,G5,G6,G7 skipped=none elapsed=25s"
+          ]
         }
       ],
       "branch": "s1-first-light",

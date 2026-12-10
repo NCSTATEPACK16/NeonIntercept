@@ -6,6 +6,15 @@ extends SceneTree
 ## Add one _build_* function per scene. Always save through _save_scene().
 
 const MAIN_SCRIPT := "res://game/main.gd"
+const RUN_SCRIPT := "res://game/run_controller.gd"
+const HUD_SCRIPT := "res://ui/hud.gd"
+## World render layers, back to front (DESIGN §11).
+const LAYERS: Array[String] = ["Backdrop", "Terrain", "Structures", "Entities", "Fx", "Reticle"]
+const LAYER_SCRIPTS: Array[String] = [
+	"res://view/backdrop_layer.gd", "res://view/terrain_layer.gd", "res://view/structures_layer.gd",
+	"res://view/entity_layer.gd", "res://view/fx_layer.gd", "res://view/reticle_layer.gd",
+]
+const HUD_LABELS: Array[String] = ["Score", "Wave", "Banner", "Hint"]
 
 var _ok: bool = true
 
@@ -24,14 +33,43 @@ func _build_main() -> void:
 	var root := Node2D.new()
 	root.name = "Main"
 	root.set_script(load(MAIN_SCRIPT))
+	var run := Node.new()
+	run.name = "RunController"
+	run.set_script(load(RUN_SCRIPT))
+	_add_unique(root, run)
 	var world := Node2D.new()
 	world.name = "World"
 	root.add_child(world)
-	var hud := CanvasLayer.new()
-	hud.name = "HUD"
-	hud.layer = 10
-	root.add_child(hud)
+	for i: int in LAYERS.size():
+		var layer := Node2D.new()
+		layer.name = LAYERS[i]
+		layer.set_script(load(LAYER_SCRIPTS[i]))
+		_add_unique(world, layer)
+	var camera := Camera2D.new()
+	camera.name = "Camera"
+	camera.position = Vector2(720.0, 540.0)
+	_add_unique(root, camera)
+	var hud_layer := CanvasLayer.new()
+	hud_layer.name = "HUD"
+	hud_layer.layer = 10
+	root.add_child(hud_layer)
+	var hud := Control.new()
+	hud.name = "Hud"
+	hud.set_script(load(HUD_SCRIPT))
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_add_unique(hud_layer, hud)
+	for label_name: String in HUD_LABELS:
+		var label := Label.new()
+		label.name = label_name
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hud.add_child(label)
 	_save_scene(root, "res://scenes/Main.tscn")
+
+
+func _add_unique(parent: Node, child: Node) -> void:
+	parent.add_child(child)
+	child.unique_name_in_owner = true
 
 
 ## Packs `root` into `path`. Sets owners first (PackedScene.pack() silently drops nodes without
@@ -50,6 +88,8 @@ func _save_scene(root: Node, path: String) -> void:
 	if err != OK:
 		_fail("save failed for %s: %s" % [path, error_string(err)])
 		return
+	if not _stabilise_unique_ids(path):
+		return
 	var reloaded := ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 	if reloaded == null:
 		_fail("reload failed for %s" % path)
@@ -61,6 +101,40 @@ func _save_scene(root: Node, path: String) -> void:
 		_fail("%s: expected %d nodes after round-trip, got %d (owner not set?)" % [path, expected, actual])
 		return
 	print("  wrote %s (%d nodes)" % [path, actual])
+
+
+## Godot 4.6+ stamps every node with a random `unique_id` when a scene is packed, so the same
+## builder would write a different file on every run and dirty the committed scene (D025).
+## Rewrite each id as a stable hash of the node's path within the scene.
+func _stabilise_unique_ids(path: String) -> bool:
+	var text := FileAccess.get_file_as_string(path)
+	if text.is_empty():
+		_fail("cannot read back %s" % path)
+		return false
+	var node_re := RegEx.new()
+	node_re.compile('^\\[node name="([^"]+)"(?: type="[^"]+")?(?: parent="([^"]*)")?')
+	var id_re := RegEx.new()
+	id_re.compile(" unique_id=\\d+")
+	var used: Dictionary = {}
+	var out := PackedStringArray()
+	for line: String in text.split("\n"):
+		var node_match := node_re.search(line)
+		if node_match != null and id_re.search(line) != null:
+			var parent := node_match.get_string(2)
+			var node_path := node_match.get_string(1) if parent.is_empty() else parent + "/" + node_match.get_string(1)
+			var stable_id := (node_path.hash() & 0x3FFFFFFF) + 1
+			while used.has(stable_id):
+				stable_id += 1
+			used[stable_id] = true
+			line = id_re.sub(line, " unique_id=%d" % stable_id)
+		out.append(line)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		_fail("cannot rewrite %s" % path)
+		return false
+	file.store_string("\n".join(out))
+	file.close()
+	return true
 
 
 func _set_owner_recursive(node: Node, scene_root: Node) -> void:

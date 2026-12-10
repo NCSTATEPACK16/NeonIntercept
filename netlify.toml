@@ -1,8 +1,9 @@
 # Netlify config for the Godot web export.
 # Godot isn't on Netlify's build image, so the game is exported locally (verify gate G5) and the
 # prebuilt folder is uploaded with the CLI:
-#   draft (loops may do this):   netlify deploy --dir build/web --message "S2 draft"
-#   production (Bradner Team only):      netlify deploy --prod --dir build/web
+#   Loops never deploy (D024). After S5 Bradner Team runs, once:
+#   draft:      netlify deploy --dir build/web
+#   production: netlify deploy --prod --dir build/web
 # Git-triggered builds fail on purpose so a connected repo can never publish an empty site.
 
 [build]

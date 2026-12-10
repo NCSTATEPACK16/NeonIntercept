@@ -1,0 +1,155 @@
+class_name RunController
+extends Node
+## Owns the BattleSim for one run: fixed-step accumulator, time scale, pause, and the state machine
+## TITLE (stub) → PLAYING → WAVE_CLEAR → PLAYING … → GAME_OVER. Turns taps into sim commands and
+## forwards drained sim events to the presentation.
+
+signal state_changed(new_state: State)
+signal sim_events(events: Array[SimEvent])
+
+enum State { TITLE, PLAYING, WAVE_CLEAR, GAME_OVER }
+
+const MAX_STEPS_PER_FRAME := 5
+const STEP_EPSILON := 0.000001
+const RESTART_SEED_STRIDE := 7919
+
+var sim: BattleSim
+var selector: BatterySelector = BatterySelector.new()
+var state: State = State.TITLE
+var paused: bool = false
+var time_scale: float = 1.0
+## Tests turn this off and call advance_ticks() themselves.
+var auto_step: bool = true
+## False when the run was started with a scripted plan: later waves are empty.
+var basic_waves: bool = true
+var state_ticks: int = 0
+
+var _accumulator: float = 0.0
+var _last_shots: int = -1
+## Interceptors fired this run, counted from the sim's FIRED events (what __NEON_SHOTS reports).
+var _fired: int = 0
+
+
+func start_run(seed_value: int, first_plan: Array[SimSpawn] = []) -> void:
+	sim = BattleSim.new(seed_value)
+	selector.set_auto()
+	paused = false
+	_accumulator = 0.0
+	_last_shots = -1
+	_fired = 0
+	basic_waves = first_plan.is_empty()
+	if basic_waves:
+		sim.start_basic_wave(1)
+	else:
+		sim.start_wave(1, first_plan)
+	_set_state(State.PLAYING)
+	_sync_shots()
+
+
+func restart() -> void:
+	var next_seed := (sim.run_seed + RESTART_SEED_STRIDE) if sim != null else RESTART_SEED_STRIDE
+	start_run(next_seed)
+
+
+func shots_fired() -> int:
+	return _fired
+
+
+func set_paused(value: bool) -> void:
+	paused = value
+
+
+func arm(battery: int) -> void:
+	selector.arm(battery)
+
+
+func set_auto() -> void:
+	selector.set_auto()
+
+
+## A tap/click in playfield coordinates.
+func handle_tap(world: Vector2) -> void:
+	if sim == null:
+		return
+	if paused:
+		paused = false
+		return
+	if state == State.GAME_OVER:
+		if state_ticks >= roundi(Catalog.RETRY_DELAY_SECONDS / BattleSim.DT):
+			restart()
+		return
+	var silo := BatterySelector.silo_at(world, sim.weapons)
+	if silo >= 0:
+		selector.arm(silo)
+		return
+	sim.queue_command(selector.command_for(world, sim.tick))
+
+
+func _process(delta: float) -> void:
+	if sim == null or paused or not auto_step:
+		return
+	_accumulator += delta * time_scale
+	var steps := 0
+	while _accumulator >= BattleSim.DT - STEP_EPSILON and steps < MAX_STEPS_PER_FRAME:
+		_accumulator -= BattleSim.DT
+		advance_ticks(1)
+		steps += 1
+	if steps >= MAX_STEPS_PER_FRAME:
+		_accumulator = 0.0
+
+
+func advance_ticks(count: int) -> void:
+	for _i: int in count:
+		sim.step()
+		state_ticks += 1
+		var events := sim.drain_events()
+		_handle_events(events)
+		if state == State.WAVE_CLEAR and state_ticks >= roundi(Catalog.WAVE_CLEAR_SECONDS / BattleSim.DT):
+			_next_wave()
+	_sync_shots()
+
+
+func _handle_events(events: Array[SimEvent]) -> void:
+	if events.is_empty():
+		return
+	for e: SimEvent in events:
+		match e.type:
+			SimEvent.Type.FIRED:
+				_fired += 1
+			SimEvent.Type.WAVE_CLEAR:
+				if state == State.PLAYING:
+					_set_state(State.WAVE_CLEAR)
+			SimEvent.Type.GAME_OVER:
+				_set_state(State.GAME_OVER)
+	sim_events.emit(events)
+
+
+func _next_wave() -> void:
+	if basic_waves:
+		sim.start_basic_wave(sim.wave + 1)
+	else:
+		sim.start_wave(sim.wave + 1, [] as Array[SimSpawn])
+	_set_state(State.PLAYING)
+
+
+func _set_state(new_state: State) -> void:
+	state = new_state
+	state_ticks = 0
+	WebHooks.set_state(hook_state(new_state))
+	state_changed.emit(new_state)
+
+
+func _sync_shots() -> void:
+	if _fired != _last_shots:
+		_last_shots = _fired
+		WebHooks.set_shots(_last_shots)
+
+
+## The WebHooks state string for a run state (WAVE_CLEAR is still "PLAYING" to the page).
+static func hook_state(s: State) -> String:
+	match s:
+		State.TITLE:
+			return "TITLE"
+		State.GAME_OVER:
+			return "GAME_OVER"
+	return "PLAYING"

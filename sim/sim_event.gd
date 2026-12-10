@@ -1,0 +1,41 @@
+class_name SimEvent
+extends RefCounted
+## One thing that happened inside the sim. The presentation drains these each frame.
+
+enum Type {
+	FIRED,
+	DRY_FIRE,
+	EXPLOSION,
+	ENEMY_SPAWNED,
+	ENEMY_HIT,
+	ENEMY_DESTROYED,
+	IMPACT,
+	CITY_DESTROYED,
+	BATTERY_OFFLINE,
+	BATTERY_EMP,
+	WAVE_START,
+	WAVE_CLEAR,
+	GAME_OVER,
+}
+
+var type: Type = Type.FIRED
+var tick: int = 0
+var pos: Vector2 = Vector2.ZERO
+var battery: int = -1
+var city: int = -1
+var enemy_id: int = -1
+var explosion_id: int = -1
+var family_id: int = -1
+var points: int = 0
+var value: int = 0
+## FIRED: the armed battery wasn't ready and the shot fell back to AUTO.
+var flag: bool = false
+
+
+func _init(event_type: Type = Type.FIRED, at_tick: int = 0) -> void:
+	type = event_type
+	tick = at_tick
+
+
+func type_name() -> String:
+	return Type.keys()[type]
