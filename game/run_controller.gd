@@ -21,7 +21,7 @@ var time_scale: float = 1.0
 ## Tests turn this off and call advance_ticks() themselves.
 var auto_step: bool = true
 ## False when the run was started with a scripted plan: later waves are empty.
-var basic_waves: bool = true
+var directed_waves: bool = true
 var state_ticks: int = 0
 
 var _accumulator: float = 0.0
@@ -37,9 +37,9 @@ func start_run(seed_value: int, first_plan: Array[SimSpawn] = []) -> void:
 	_accumulator = 0.0
 	_last_shots = -1
 	_fired = 0
-	basic_waves = first_plan.is_empty()
-	if basic_waves:
-		sim.start_basic_wave(1)
+	directed_waves = first_plan.is_empty()
+	if directed_waves:
+		sim.start_directed_wave(1)
 	else:
 		sim.start_wave(1, first_plan)
 	_set_state(State.PLAYING)
@@ -125,8 +125,8 @@ func _handle_events(events: Array[SimEvent]) -> void:
 
 
 func _next_wave() -> void:
-	if basic_waves:
-		sim.start_basic_wave(sim.wave + 1)
+	if directed_waves:
+		sim.start_directed_wave(sim.wave + 1)
 	else:
 		sim.start_wave(sim.wave + 1, [] as Array[SimSpawn])
 	_set_state(State.PLAYING)

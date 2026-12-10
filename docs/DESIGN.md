@@ -105,6 +105,7 @@ Speeds are for wave 1 and scale `×(1 + 0.06·(wave−1))`, capped ×1.8 (endles
 - **Game over** when all 6 cities are destroyed (batteries alone don't keep you alive).
 - **Threat budget** `B(w) = 8 + 4w` (W1 = 12 … W15 = 68; boss waves use 60 % of it for escorts). Costs: ICBM 1, MIRV 3, EMP 2, Stealth 2, Bunker 3. At least 50 % of the budget is ICBMs in waves 2–4.
 - **Pacing:** salvos of 2–5 spawns. The gap between salvos goes `3.0 s → 1.4 s` linearly from W1 to W15. The last 20 % of the budget lands as one "final push" salvo. A short lull (≥2 s) precedes it.
+- **Mix (S2.1 starting values):** the director first buys an ICBM floor (50 % of the escort budget in waves 1–4, 30 % from wave 5), then spends the rest by weighted picks among affordable unlocked enemies: ICBM 4.0, MIRV 1.6, EMP 1.4, Stealth 1.4, Bunker 1.2. The spawn order is shuffled. Salvo spawns are 0.35 s apart; the final push's are 0.25 s apart, after a lull of the salvo gap + 2.0 s. The first salvo starts 0.5 s into the wave. Bunker Buster wobble period: 2.4 s.
 - A wave is clear when everything has spawned and no enemies or interceptors remain.
 - **WaveDirector** turns `(run_seed, wave, modifiers)` into a `WaveDef` (spawn list with tick, type, x, target). It's fully deterministic: the same seed gives the same list.
 - **Endless** (unlocked by the first victory): waves 16+ continue `B(w)` and speed scaling. Bosses repeat on the same 15-wave pattern (wave mod 15 = 5 → Lancer, 10 → Mothership, 0 → Carrier) with boss HP ×(1 + 0.5·cycle), where cycle = ⌊(wave−1)/15⌋. Score is the only goal.

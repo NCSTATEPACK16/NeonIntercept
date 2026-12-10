@@ -1,0 +1,117 @@
+class_name AutoPilot
+extends RefCounted
+## The bot player (DESIGN §17). Reads sim state and returns FireCommands for the current tick.
+## Human-like limits: a reaction delay before it can shoot at a newly seen threat, Gaussian aim
+## noise from its own seeded RNG, and lead prediction (it solves for the point where the
+## interceptor's arrival meets the enemy). It never touches the sim's RNG, so recorded commands
+## replay to the same state without the bot.
+
+const LEAD_ITERATIONS := 4
+## Threats above this line (still near the spawn line) are ignored.
+const ENGAGE_MIN_Y := 40.0
+## A blast is assumed to cover an enemy inside this share of its radius.
+const COVER_RADIUS_SHARE := 0.8
+const PRUNE_INTERVAL_TICKS := 600
+
+var skill: BotSkillDef
+var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var shots: int = 0
+
+## enemy id -> tick the bot first saw it.
+var _seen: Dictionary = {}
+## enemy id -> tick until which a shot already in the air is expected to deal with it.
+var _covered: Dictionary = {}
+
+
+func _init(seed_value: int, skill_def: BotSkillDef) -> void:
+	rng.seed = seed_value
+	skill = skill_def
+
+
+## Commands for this tick (at most one shot per tick).
+func think(sim: BattleSim) -> Array[FireCommand]:
+	var out: Array[FireCommand] = []
+	if sim.game_over:
+		return out
+	if sim.tick % PRUNE_INTERVAL_TICKS == 0:
+		_prune(sim)
+	var reaction_ticks := roundi(skill.reaction / BattleSim.DT)
+	var best: SimEnemy = null
+	var best_rank := INF
+	for e: SimEnemy in sim.enemies:
+		if not _seen.has(e.id):
+			_seen[e.id] = sim.tick
+		if sim.tick - int(_seen[e.id]) < reaction_ticks:
+			continue
+		if int(_covered.get(e.id, -1)) >= sim.tick or not worth_shooting(sim, e):
+			continue
+		var r := rank(e)
+		if r < best_rank:
+			best_rank = r
+			best = e
+	if best == null:
+		return out
+	var battery := pick_battery(sim, best)
+	if battery < 0:
+		return out
+	var aim := lead_point(sim, battery, best)
+	aim += Vector2(rng.randfn(0.0, skill.aim_sigma), rng.randfn(0.0, skill.aim_sigma))
+	aim = Vector2(clampf(aim.x, 0.0, Catalog.FIELD_SIZE.x), clampf(aim.y, 0.0, Catalog.AIM_FLOOR_Y))
+	out.append(FireCommand.new(sim.tick, battery, aim))
+	shots += 1
+	_mark_covered(sim, battery, aim)
+	return out
+
+
+## False for threats that can't hurt anything (a warhead bound for a destroyed city) or that are
+## still on the spawn line.
+func worth_shooting(sim: BattleSim, e: SimEnemy) -> bool:
+	if e.pos.y < ENGAGE_MIN_Y or e.pos.x < 0.0 or e.pos.x > Catalog.FIELD_SIZE.x:
+		return false
+	if e.target_kind == SimEnemy.TargetKind.CITY and e.def.kind != EnemyDef.Kind.MIRV:
+		return sim.cities[e.target_index].alive
+	return true
+
+
+## Lower is more urgent.
+func rank(e: SimEnemy) -> float:
+	if skill.priority == BotSkillDef.Priority.NEAREST:
+		return Catalog.SKY_BOTTOM_Y - e.pos.y
+	return e.ticks_to_impact(BattleSim.DT)
+
+
+func pick_battery(sim: BattleSim, e: SimEnemy) -> int:
+	return sim.auto_battery(e.pos)
+
+
+## Where to aim so the blast meets `e`: iterate flight time ↔ predicted position.
+func lead_point(sim: BattleSim, battery: int, e: SimEnemy) -> Vector2:
+	var def := sim.batteries[battery].def
+	var start := sim.batteries[battery].launch_point()
+	var grow_ticks := roundi(def.grow * 0.5 / BattleSim.DT)
+	var guess := e.pos
+	for _i: int in LEAD_ITERATIONS:
+		var flight := maxi(1, roundi(start.distance_to(guess) / def.speed / BattleSim.DT))
+		guess = e.predict(flight + grow_ticks, BattleSim.DT)
+	return e.pos.lerp(guess, skill.lead_factor)
+
+
+func _mark_covered(sim: BattleSim, battery: int, aim: Vector2) -> void:
+	var def := sim.batteries[battery].def
+	var flight := maxi(1, roundi(sim.batteries[battery].launch_point().distance_to(aim) / def.speed / BattleSim.DT))
+	var grow_ticks := roundi(def.grow / BattleSim.DT)
+	var until := sim.tick + flight + roundi(def.lifetime() / BattleSim.DT)
+	for e: SimEnemy in sim.enemies:
+		var at := e.predict(flight + grow_ticks, BattleSim.DT)
+		if at.distance_to(aim) <= def.blast_radius * COVER_RADIUS_SHARE + e.radius and e.hp <= def.damage:
+			_covered[e.id] = until
+
+
+func _prune(sim: BattleSim) -> void:
+	var live: Dictionary = {}
+	for e: SimEnemy in sim.enemies:
+		live[e.id] = true
+	for table: Dictionary in [_seen, _covered]:
+		for id: int in table.keys():
+			if not live.has(id):
+				table.erase(id)

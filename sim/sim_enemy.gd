@@ -15,6 +15,8 @@ var target_kind: TargetKind = TargetKind.CITY
 var target_index: int = 0
 var target_point: Vector2 = Vector2.ZERO
 var alive: bool = true
+## Per-kind extra from the spawn plan (see SimSpawn.aux).
+var aux: float = 0.0
 
 
 func _init(enemy_id: int, enemy_def: EnemyDef, start: Vector2, speed_scale: float) -> void:
@@ -29,6 +31,22 @@ func _init(enemy_id: int, enemy_def: EnemyDef, start: Vector2, speed_scale: floa
 
 func heading() -> Vector2:
 	return (target_point - pos).normalized()
+
+
+## Where this enemy will be `ticks` steps from now if nothing hits it.
+func predict(ticks: int, dt: float) -> Vector2:
+	var to_target := target_point - pos
+	var travel := speed * dt * float(maxi(ticks, 0))
+	if to_target.length() <= travel:
+		return target_point
+	return pos + to_target.normalized() * travel
+
+
+## Steps until this enemy reaches its target (INF when it never will).
+func ticks_to_impact(dt: float) -> float:
+	if speed <= 0.0:
+		return INF
+	return pos.distance_to(target_point) / (speed * dt)
 
 
 ## Moves one tick. Returns true when the target point is reached.

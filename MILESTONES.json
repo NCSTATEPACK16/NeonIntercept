@@ -86,8 +86,10 @@
         {
           "id": "S2.1",
           "title": "WaveDirector + AutoPilot v0 + gauntlet gate (G8)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T21:49Z after: NEON_VERIFY PASS session=S2 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=23s"
+          ]
         },
         {
           "id": "S2.2",

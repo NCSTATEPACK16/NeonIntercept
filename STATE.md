@@ -2,20 +2,20 @@
 _Rolling handoff note. Rewrite the sections each turn and keep it under 120 lines. History lives in `git log` and `docs/DECISIONS.md`._
 
 ## Now
-- Session: S1 (FIRST LIGHT) complete: 6/6 milestones done, awaiting the human checkpoint (review + merge `s1-first-light`)
-- Turn: 6
-- Active milestone: none in S1 (next session S2.1, after the merge)
-- Last verify: NEON_VERIFY PASS session=S1 gates=G0..G7 skipped=none (29 tests)
+- Session: S2 (THREAT MATRIX), 1/7 milestones done
+- Turn: 7
+- Active milestone: S2.2 MIRV Splitter + Bunker Buster
+- Last verify: NEON_VERIFY PASS session=S2 gates=G0..G8 skipped=none (37 tests + gauntlet 10 seeds)
 - Host: cloud (S1–S4, `NeonIntercept` environment) · Mac (S5)
-- Branch: s1-first-light (pushed, upstream set)
+- Branch: s2-threat-matrix (pushed, upstream set; cut from s1-first-light, D026)
 - Godot: 4.7.2-stable (cloud setup script pin)
 - Machine: Linux x86_64 · Godot 4.7.2.stable.official.ed1daf0bf · node v22.23.5 · Xvfb :99 (llvmpipe)
 
 ## Next
-1. Bradner Team: S1 human checkpoint (sessions/S1_FIRST_LIGHT.md), then start S2 on `s2-threat-matrix`.
-2. S2.1: WaveDirector replaces `sim/basic_spawner.gd` (keep `BattleSim.start_wave(plan)` as the seam); AutoPilot + G8.
-- S1.6 built: `__NEON_SHOTS` counts the sim's FIRED events (RunController), README "Play the latest build", iOS preset `targeted_device_family=2` (D019), `tests/unit/test_ship_check.gd`, netlify.toml comment aligned with D024.
-- S1 map: `sim/` BattleSim + entities + BasicSpawner; `data/` Catalog/WeaponDef/EnemyDef; `game/` Main, RunController, BatterySelector, InputBootstrap, PlayfieldLayout; `view/` Palette, Neon, CitySkyline, 6 layers; `ui/hud.gd`; `platform/` WebHooks, SafeArea.
+1. S2.2: MIRV split (3 distinct targets, MIRV_SPLIT event) + Bunker Buster (hp 2, wobble, cracked); view silhouettes; tests.
+2. S2.3: Stealth Glider (Bézier, radar cycle) + EMP Drone (band, zig-zag, dive, 6 s disable). Drones currently use a placeholder (straight to the nearest battery, `BattleSim.spawn_enemy` target_index < 0).
+- S2.1 built: `sim/wave_director.gd` (B(w), ICBM floor, weighted mix, salvos, final push; own RNG from `wave_seed(run_seed, wave)`), `data/wave_def.gd`, all 5 regular EnemyDefs in Catalog (MIRV/EMP/Stealth/Bunker fly straight until S2.2/S2.3), `sim/autopilot.gd` (reaction, aim σ, lead, coverage marking, skips warheads bound for dead cities), `data/bot_skill_def.gd` + `Catalog.bot_skill()`, `game/bot_driver.gd` (headless RunController + bot, command recording, replay), `tests/gauntlet/test_gauntlet.gd` (G8, CSV at build/telemetry/gauntlet.csv), `sim/modifiers.gd` placeholder for S3.
+- BasicSpawner removed; `BattleSim.start_wave(plan)` stays the seam (`start_directed_wave`, `start_wave_def`).
 
 ## Blockers (need Bradner Team)
 - none
@@ -28,6 +28,7 @@ _Rolling handoff note. Rewrite the sections each turn and keep it under 120 line
 - MCP (godot-mcp-runtime) works in the cloud: run_project → simulate_input mouse click → take_screenshot → stop_project all OK; project.godot left clean.
 
 ## Visual QA verdicts (latest)
+- S2.1 `build/qa/midwave.png`: unchanged look; directed wave 1 ICBMs, Flak ring, Plasma cloud, Rail armed. Fine.
 - S1.4 `build/qa/midwave.png` (1440x1080): reads as intentional. Navy→indigo sky with sparse twinkling stars, faint horizon glow and floor grid; blue neon ridge with silo mounds; six distinct cyan 3-tier skylines with lit window grids and red antenna beacons; city 5 is dim rubble with embers. ICBMs are red neon arrowheads with fading smoke trails. A magenta/purple Plasma cloud with counter-rotating arcs mid-hold, a cyan Flak ring fading. Silos show ammo racks (Flak 7+7, Plasma 6, Rail 8) and labels; Rail is ARMED with a pulsing bracket. HUD: 7-digit score top-centre, WAVE 1 / 15 top-right; top-left clear. Debt: explosion core is dim in late fade; shockwave/afterglow shaders are S4.
 - S1.4 `build/qa/web/smoke.png` (touch 1180x820): playfield now fit and centred with extended terrain at the edges; a Plasma cloud and ICBMs mid-action, one round gone from each battery (3 shots).
 

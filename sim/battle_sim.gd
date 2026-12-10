@@ -96,17 +96,27 @@ func start_wave(wave_number: int, plan: Array[SimSpawn]) -> void:
 	e.value = wave_number
 
 
-## Starts a wave using the S1 basic spawner (Standard ICBMs only).
-func start_basic_wave(wave_number: int) -> void:
-	start_wave(wave_number, BasicSpawner.build(rng, wave_number, icbm_def, DT))
+## Starts a wave from a WaveDirector plan.
+func start_wave_def(def: WaveDef) -> void:
+	start_wave(def.wave, def.spawns)
+
+
+## Starts wave `wave_number` as the WaveDirector plans it for this run's seed.
+func start_directed_wave(wave_number: int, mods: Modifiers = null) -> void:
+	start_wave_def(WaveDirector.build(run_seed, wave_number, mods))
 
 
 func spawns_remaining() -> int:
 	return _spawns.size()
 
 
-func spawn_enemy(def: EnemyDef, x: float, kind: SimEnemy.TargetKind, target_index: int) -> SimEnemy:
+func spawn_enemy(def: EnemyDef, x: float, kind: SimEnemy.TargetKind, target_index: int, aux: float = 0.0) -> SimEnemy:
 	var enemy := SimEnemy.new(_take_id(), def, Vector2(x, Catalog.SPAWN_Y), Catalog.enemy_speed_scale(wave))
+	enemy.aux = aux
+	if target_index < 0:
+		# Placeholder until the EMP Drone's own behaviour (S2.3): head for the nearest battery.
+		kind = SimEnemy.TargetKind.BATTERY
+		target_index = 0 if x < Catalog.FIELD_SIZE.x * 0.5 else batteries.size() - 1
 	enemy.target_kind = kind
 	enemy.target_index = target_index
 	if kind == SimEnemy.TargetKind.CITY:
@@ -256,7 +266,7 @@ func _make_interceptor(family: int, battery: int, start: Vector2, target: Vector
 func _spawn_due() -> void:
 	while not _spawns.is_empty() and _wave_start_tick + _spawns[0].tick <= tick:
 		var s: SimSpawn = _spawns.pop_front()
-		spawn_enemy(s.def, s.x, s.target_kind, s.target_index)
+		spawn_enemy(s.def, s.x, s.target_kind, s.target_index, s.aux)
 
 
 func _advance_interceptors() -> void:
@@ -395,7 +405,7 @@ func state_hash() -> int:
 	for c: SimCity in cities:
 		parts.append_array([c.alive, c.skyline_seed])
 	for e: SimEnemy in enemies:
-		parts.append_array([e.id, e.hp, e.pos, e.speed, e.target_kind, e.target_index])
+		parts.append_array([e.id, e.hp, e.pos, e.speed, e.target_kind, e.target_index, e.aux])
 	for it: SimInterceptor in interceptors:
 		parts.append_array([it.id, it.family_id, it.battery, it.pos, it.target, it.elapsed_ticks, it.flight_ticks])
 	for x: SimExplosion in explosions:
