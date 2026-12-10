@@ -31,6 +31,6 @@ _Shared vocabulary for code, tests, docs and Turn Reports. Use these words exact
 | **Turn Report** | The block that ends every turn (CLAUDE.md) |
 | **Proof commands** | The raw outputs the `/goal` evaluator needs: verify PASS, milestone count, clean tree, nothing unpushed |
 | **NEON_BLOCKED** | Printed when only Bradner Team can unblock. Ends the loop |
-| **Human checkpoint** | Bradner Team reviews and merges the session branch, then plays the draft deploy |
+| **Human checkpoint** | Bradner Team reviews and merges the session branch, then plays a local web build served from the Mac |
 | **Cloud host / Mac host** | Where a session runs (D015): S1–S4 cloud, S5 Mac |
-| **Draft deploy** | `netlify deploy` without `--prod`: a unique preview URL. Production is human-only |
+| **Final deploy** | The one Netlify deploy (draft check, then `--prod`), done with Bradner Team after S5 (D024). Loops never deploy |

@@ -44,7 +44,6 @@ City Energy Shields (absorb, wave-start recharge, dome visual), Auto-CIWS (targe
 - Gauntlet: 20 seeds × 3 skills, full runs with drafts → telemetry CSV.
 - Tune **WaveDirector and enemy speeds** toward DESIGN §17 (not upgrade nerfs). Update DESIGN numbers and add a DECISIONS entry for each change.
 - `docs/BALANCE.md`: before/after tables, win rates, median wave, spike check.
-- Session close: Netlify draft deploy if linked → URL in STATE.md.
 
 ---
 
@@ -52,4 +51,4 @@ City Energy Shields (absorb, wave-start recharge, dome visual), Auto-CIWS (targe
 Shaders, audio, final menus and title, iPad build.
 
 ## Human checkpoint after S3 (Bradner Team)
-Review and merge the `s3-command-doctrine` branch, then play 2–3 full runs on the draft URL. Check: are the draft choices interesting (not obvious)? Do builds feel different? Is the Daily Strike worth coming back for?
+Review and merge the `s3-command-doctrine` branch, then play 2–3 full runs. On the Mac: `git pull`, `bash tools/verify.sh --gates G5` (web export), then `python3 -m http.server 8080 -d build/web` and open `http://<your-mac-ip>:8080` on a desktop browser, the iPad and an iPhone (D024: no Netlify until after S5). Check: are the draft choices interesting (not obvious)? Do builds feel different? Is the Daily Strike worth coming back for?

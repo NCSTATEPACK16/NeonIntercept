@@ -38,8 +38,8 @@ Next: <one line>
 - **Never weaken the harness.** `tools/verify.sh`, `tools/milestones.py`, the locked project settings and existing tests may gain checks but never lose them. Any change to them needs a DECISIONS.md entry. Never use `--no-display` (in the cloud, G7 runs on Xvfb).
 
 ## Hosts (D015)
-- **Cloud (S1–S4):** Linux container on the `NeonIntercept` environment. The setup script installed Godot at `$GODOT` (`/usr/local/bin/godot`), the Web export templates, netlify-cli and `tools/web/node_modules`. Chromium for the pinned Playwright is preinstalled: **never run `npx playwright install`**. `DISPLAY=:99` is set and the SessionStart hook starts Xvfb there, so G7 and the Godot MCP get a window. Rendering is software GL (llvmpipe), which is fine for correctness and screenshots but not for fps numbers (D023). The container is discarded after the session: **push after every green commit**. Netlify: `NETLIFY_SITE_ID` is set and the token is injected by the network proxy (`NETLIFY_AUTH_TOKEN` holds a placeholder).
-- **Mac (S5):** Godot at the same exact 4.7.x patch (STATE.md › Machine), Web + iOS templates, Xcode with iPad and iPhone simulator runtimes, `netlify link --id <site id>` once (D021).
+- **Cloud (S1–S4):** Linux container on the `NeonIntercept` environment. The setup script installed Godot at `$GODOT` (`/usr/local/bin/godot`), the Web export templates, netlify-cli and `tools/web/node_modules`. Chromium for the pinned Playwright is preinstalled: **never run `npx playwright install`**. `DISPLAY=:99` is set and the SessionStart hook starts Xvfb there, so G7 and the Godot MCP get a window. Rendering is software GL (llvmpipe), which is fine for correctness and screenshots but not for fps numbers (D023). The container is discarded after the session: **push after every green commit**. **No Netlify deploys in any loop** (D024): Bradner Team deploys once, after S5.
+- **Mac (S5):** Godot at the same exact 4.7.x patch (STATE.md › Machine), Web + iOS templates, Xcode with iPad and iPhone simulator runtimes.
 - If `godot` is missing in the cloud, the setup script didn't run: print `NEON_BLOCKED: environment setup` rather than installing it yourself.
 
 ## Platform rules
@@ -92,7 +92,7 @@ Work on the session branch from `sessions/S#_*.md` (D016). Commit only green, th
 
 ## Stuck protocol
 If the same failure persists for 3 turns, return to the last green commit (`git stash` or `git restore`), write the failed approach under **Tried** in STATE.md, and take a different approach.
-If you need Bradner Team (export templates missing, Apple Team ID, Netlify login, device-only issue), add it under **Blockers**, print `NEON_BLOCKED: <reason>` and stop.
+If you need Bradner Team (export templates missing, Apple Team ID, device-only issue), add it under **Blockers**, print `NEON_BLOCKED: <reason>` and stop.
 
 ## Human-only
-Merging session branches into `main`, production deploys (`netlify deploy --prod`), TestFlight / App Store uploads, code signing, installing Godot, templates or Xcode, and anything that needs a password.
+Merging session branches into `main`, **every** Netlify deploy (draft or production, D024), TestFlight / App Store uploads, code signing, installing Godot, templates or Xcode, and anything that needs a password.

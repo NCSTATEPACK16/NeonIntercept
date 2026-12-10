@@ -46,3 +46,5 @@ Append new entries at the bottom: `D### · title · date · decision · why · c
 **D022 · Turn caps · 2026-12-10.** S2 50 → 60 (mini-bosses), S5 55 → 62 (iPhone). Caps bound cost; they aren't targets.
 
 **D023 · Frame-rate checks on real GPUs only · 2026-12-10.** The cloud's windowed renderer is Mesa llvmpipe (software GL), so the "≥ 58 fps" capture benchmark can't be measured there. S4.6 enforces the headless sim-step, draw-call and allocation budgets in the cloud and records fps as informational. The fps target is enforced on the Mac in S5.5. No verify gate changes.
+
+**D024 · Deploy once, after S5 · 2026-12-10.** Supersedes the draft-deploy parts of D013 and D021. No loop runs any `netlify` command. After S5, Bradner Team and Claude deploy together following `docs/RELEASE_WEB.md`: a draft first for a device check, then production. *Why:* Bradner Team prefers to own the Netlify login (signing in with GitHub) and to ship one finished build. *Consequence:* human checkpoints play a web build exported and served locally on the Mac. The site `neon-intercept-ncsp16` and its id stay recorded for the final deploy. The cloud environment holds no Netlify token.

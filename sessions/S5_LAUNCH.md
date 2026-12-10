@@ -1,5 +1,5 @@
 # Session S5 · LAUNCH: iPad + iPhone build, front end, polish, stress, release candidates
-Covers original **M7**, plus everything needed to put the game on Netlify and in Xcode as a universal (iPad + iPhone) app.
+Covers original **M7**, plus everything needed to hand the game to Bradner Team for the Netlify deploy and Xcode as a universal (iPad + iPhone) app.
 **Turn cap: 62** · Requires: S4 done · Gates required: **G0–G9** (G9 iOS build is new and is introduced by S5.1)
 **Runs on the MacBook** (D015). The Apple Team ID `Q82SM8NY2Y` is already committed in the iOS preset (D017); nothing to provide.
 
@@ -41,7 +41,7 @@ Title with **attract mode** (AutoPilot plays behind the vector logo) and the aud
 - Tune to the DESIGN §17 targets. Final `docs/BALANCE.md` with tables, plus DECISIONS entries for changed numbers.
 
 ### S5.6 · Release candidates
-- Web: release export → smoke → `netlify deploy --dir build/web --message "RC1"` (**draft**) → URL in STATE.md and README. `docs/RELEASE_WEB.md`: the one command Bradner Team runs to promote (`netlify deploy --prod --dir build/web`) and what to check first.
+- Web: release export → smoke → `build/web` is the release candidate. **Don't deploy** (D024). `docs/RELEASE_WEB.md`: the exact steps Bradner Team and Claude run together after S5: `netlify login`, `netlify link --id e617bd8b-fcf5-48ce-8b69-f4234e869000`, `netlify deploy --dir build/web` (draft, check it on desktop/iPad/iPhone), then `netlify deploy --prod --dir build/web`. Include what to check first.
 - Store metadata draft `docs/STORE_LISTING.md`: name **Neon Intercept**, subtitle **Arcade Missile Defense**, 100-character keyword list (no "Missile Command"), description, What's New, age-rating answers, and a screenshot shot list captured from the QA scenarios, for iPad **and** iPhone sizes.
 - iOS: **release** export to `build/ios-release/`, then a script check of Info.plist/pbxproj (bundle id, versions, device family iPhone + iPad, icon set complete, display name). `docs/RELEASE_IOS.md`: Bradner Team's exact steps (open the project → Signing & Capabilities team → run on their iPad and iPhone → Product › Archive → Distribute App → TestFlight), with known pitfalls.
 
@@ -53,6 +53,6 @@ Title with **attract mode** (AutoPilot plays behind the vector logo) and the aud
 ---
 
 ## After S5 (Bradner Team)
-1. Review and merge `s5-launch`. Play the RC draft URL on desktop, iPad and iPhone Safari. If happy: `netlify deploy --prod --dir build/web`.
+1. Review and merge `s5-launch`. Deploy to Netlify together with Claude by following `docs/RELEASE_WEB.md` (draft first, then production).
 2. Open `build/ios-release/*.xcodeproj` in Xcode, follow `docs/RELEASE_IOS.md`, run on your iPad and iPhone, then Archive → TestFlight.
 3. Bring anything that didn't impress you back to the planning chat for a polish session.

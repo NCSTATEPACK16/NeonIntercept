@@ -47,9 +47,9 @@ The kit's starter files are **untested on a real Godot binary**: project.godot, 
 
 ### S1.6 · Ship check
 - WebHooks wired to the real state machine. The smoke test already taps 3 sky points and requires **exactly 3** shots (touch and mouse). Keep that true with real interceptors (AUTO battery), and update `__NEON_SHOTS` from the sim's FIRED events.
-- Netlify: the site `neon-intercept-ncsp16` exists and `NETLIFY_SITE_ID` is set in the cloud environment. Run `netlify deploy --dir build/web --message "S1 draft"` (**draft only**, never `--prod`) and write the draft URL to STATE.md. If the deploy fails on auth or the site, add a non-blocking note for Bradner Team and continue.
+- Netlify: **no deploys during the loops** (D024). Bradner Team deploys once, after S5. Don't run any `netlify` command.
 - iOS preset: bundle id and version filled; Team ID `Q82SM8NY2Y` is already committed (D017). G9 isn't required until S5.
-- README: "Play the latest build" section with the draft URL or local-run instructions.
+- README: "Play the latest build" section with local-run instructions (export with G5, then `python3 -m http.server 8080 -d build/web`).
 - **Accept:** session verify PASS, and the smoke screenshot shows the playfield mid-action.
 
 ---
@@ -58,4 +58,4 @@ The kit's starter files are **untested on a real Godot binary**: project.godot, 
 Other enemy types, WaveDirector, scoring beyond base points, upgrades, shaders, audio, menus. Park ideas in STATE.md.
 
 ## Human checkpoint after S1 (Bradner Team)
-Review the `s1-first-light` branch, merge it to `main`, then open the draft URL on a desktop **and** on the iPad (and an iPhone) in Safari. No Netlify yet? Run `python3 -m http.server 8080 -d build/web` and browse to `http://<your-mac-ip>:8080` from the iPad. Check: does a tap fire where your finger is? Can you read the batteries? Is anything janky? Bring notes back here if it doesn't impress.
+Review the `s1-first-light` branch and merge it to `main`. On the Mac: `git pull`, `bash tools/verify.sh --gates G5` (web export), then `python3 -m http.server 8080 -d build/web` and open `http://<your-mac-ip>:8080` on a desktop browser, the iPad and an iPhone (D024: no Netlify until after S5). Check: does a tap fire where your finger is? Can you read the batteries? Is anything janky? Bring notes back here if it doesn't impress.

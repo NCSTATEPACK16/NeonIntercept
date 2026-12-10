@@ -19,7 +19,6 @@
       "Bash(bash tools/ios_build.sh:*)",
       "Bash(xcodebuild:*)",
       "Bash(xcrun simctl:*)",
-      "Bash(netlify status:*)",
       "mcp__godot",
       "Bash(git push)",
       "Bash(git push -u origin s1-first-light)",
@@ -28,9 +27,7 @@
       "Bash(git push -u origin s4-signal-and-noise)",
       "Bash(git push -u origin s5-launch)",
       "Bash(git fetch:*)",
-      "Bash(git checkout -B:*)",
-      "Bash(netlify deploy --dir:*)",
-      "Bash(netlify link:*)"
+      "Bash(git checkout -B:*)"
     ],
     "deny": [
       "Bash(git push --force:*)",
@@ -39,8 +36,9 @@
       "Bash(git push origin main:*)",
       "Bash(git push origin HEAD:main:*)",
       "Bash(git push -u origin main:*)",
-      "Bash(netlify deploy --prod:*)",
-      "Bash(netlify deploy -p:*)"
+      "Bash(netlify deploy:*)",
+      "Bash(netlify link:*)",
+      "Bash(netlify login:*)"
     ]
   },
   "hooks": {

@@ -23,7 +23,7 @@ Godot 4.7 · typed GDScript · zero external assets: every pixel is drawn in cod
 ## Where things run (D015)
 | Sessions | Host | Why |
 |---|---|---|
-| S1–S4 | **Claude Code cloud sessions** on the `NeonIntercept` environment | Unattended. The environment's setup script installs Godot 4.7.x, the Web templates, netlify-cli and the smoke-test deps. G7 runs on an Xvfb display |
+| S1–S4 | **Claude Code cloud sessions** on the `NeonIntercept` environment | Unattended. The environment's setup script installs Godot 4.7.2, the Web templates, netlify-cli and the smoke-test deps. G7 runs on an Xvfb display |
 | S5 | **MacBook** | G9 needs Xcode and the iPad/iPhone simulators |
 
 Each session works on its own branch and pushes every green commit (D016). Bradner Team merges the branch into `main` at the human checkpoint, then starts the next session.
@@ -46,10 +46,10 @@ Each session works on its own branch and pushes every green commit (D016). Bradn
 **How a session proves it's done:** its last turn shows the raw output of `bash tools/verify.sh --session S#` (a PASS line), `python3 tools/milestones.py S#` (`k/k done`), `git status --porcelain` (empty) and `git log @{u}..HEAD` (empty: everything pushed). The `/goal` evaluator only reads the transcript, so these must be printed, not claimed.
 
 ## One-time Mac setup (before S5)
-1. **Godot:** the **same exact 4.7.x patch** the cloud sessions recorded in STATE.md › Machine. Then `ln -sf /Applications/Godot.app/Contents/MacOS/Godot /opt/homebrew/bin/godot`.
+1. **Godot 4.7.2** (the exact version the cloud uses; needed from the first checkpoint if you want to play builds locally). Then `ln -sf /Applications/Godot.app/Contents/MacOS/Godot /opt/homebrew/bin/godot`.
 2. **Export templates:** in Godot, *Editor › Manage Export Templates* → install **Web** and **iOS** for that exact version.
 3. **Xcode 26** with **iPad and iPhone** simulator runtimes (*Xcode › Settings › Components*), then `sudo xcode-select -s /Applications/Xcode.app`.
-4. **Node 20+:** `brew install node`. **Netlify CLI:** `npm i -g netlify-cli && netlify login && netlify link --id e617bd8b-fcf5-48ce-8b69-f4234e869000`.
+4. **Node 20+:** `brew install node`. **Netlify CLI** (for the final deploy only): `npm i -g netlify-cli`.
 5. **Claude Code ≥ 2.1.139** (for `/goal`). Clone the repo, then `cd tools/web && npm install && npx playwright install chromium`.
 6. Run `claude --mcp-config .mcp.json --strict-mcp-config`, turn on auto mode, and paste the `/goal` from `sessions/S5_LAUNCH.md`.
 
@@ -57,7 +57,7 @@ The Apple Team ID (`Q82SM8NY2Y`) is already in `export_presets.cfg` (D017).
 
 ## Links
 - Repo: https://github.com/NCSTATEPACK16/NeonIntercept
-- Netlify site: https://neon-intercept-ncsp16.netlify.app (loops deploy **drafts** only; production is `netlify deploy --prod --dir build/web`, run by Bradner Team)
+- Netlify site: https://neon-intercept-ncsp16.netlify.app (site id `e617bd8b-fcf5-48ce-8b69-f4234e869000`). **Nothing is deployed until all five loops finish** (D024). Then follow `docs/RELEASE_WEB.md`
 
 ## Godot MCP: required tool
 - **Server:** `godot-mcp-runtime` (MIT, free, runs via `npx`; needs Godot ≥ 4.5 and Node ≥ 20). It lets Claude take screenshots, simulate input, run live GDScript and profile the *running* game.
@@ -66,10 +66,10 @@ The Apple Team ID (`Q82SM8NY2Y`) is already in `export_presets.cfg` (D017).
 - It temporarily adds an `McpBridge` autoload to `project.godot` while a game runs. `verify.sh` refuses to go green if that line is ever left behind.
 
 ## Your checkpoints
-Each session file ends with a short **Human checkpoint**: merge the branch, play the draft deploy on desktop, iPad and iPhone, then bring feedback back to a planning chat.
+Each session file ends with a short **Human checkpoint**: merge the branch, export and serve the web build from the Mac (`bash tools/verify.sh --gates G5` then `python3 -m http.server 8080 -d build/web`), play it on desktop, iPad and iPhone, then bring feedback back to a planning chat.
 
 ## Release (after S5)
-- **Web:** play the RC draft URL, then `netlify deploy --prod --dir build/web`.
+- **Web:** follow `docs/RELEASE_WEB.md` (written in S5.6): `netlify login` → `netlify link` → draft deploy → check → `netlify deploy --prod --dir build/web`.
 - **iOS:** open `build/ios-release/*.xcodeproj` in Xcode and follow `docs/RELEASE_IOS.md` (signing → run on iPad and iPhone → Archive → TestFlight).
 
 ## Troubleshooting

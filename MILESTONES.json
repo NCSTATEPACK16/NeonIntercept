@@ -54,7 +54,7 @@
         },
         {
           "id": "S1.6",
-          "title": "Ship check: smoke fires shots, draft deploy, iOS preset",
+          "title": "Ship check: smoke fires shots, local-run docs, iOS preset",
           "status": "todo",
           "notes": []
         }
@@ -258,7 +258,7 @@
         },
         {
           "id": "S5.6",
-          "title": "Release candidates: Netlify draft RC, iOS release project + docs",
+          "title": "Release candidates: web RC + RELEASE_WEB.md, iOS release project + docs",
           "status": "todo",
           "notes": []
         },

@@ -42,12 +42,11 @@ Confirm S3 is done. Read DESIGN §10–§12, §14 and §16. **Visual work loop f
 - 4 equal-length 4-bar loops (A minor, 112 BPM), intensities 0–3, baked after the SFX. All start in the same frame, and volumes crossfade on a threat metric. Stingers (wave start/clear, game over, victory). Ducking on big blasts.
 - Native-only option (behind a flag, off by default): a live bassline through `AudioStreamGenerator` (`playback_type = Stream`) with threat-modulated filter. Never on web.
 - **Tests:** loop lengths equal to the sample · `loop_end` exact · deterministic intensity mapping for scripted threat inputs · ducking envelope restores.
-- Listening check: render 20 s of the mix to `build/qa/audio_preview.wav` (debug-only tool script) and note in STATE.md that Bradner Team should listen to it. In the cloud, also copy it to `build/web/qa/audio_preview.wav` before the session's draft deploy so it's reachable at `<draft URL>/qa/audio_preview.wav` (it's a generated build output, never committed).
+- Listening check: render 20 s of the mix to `build/qa/audio_preview.wav` (debug-only tool script) and note in STATE.md that Bradner Team should listen to it. Put the exact command that renders it in STATE.md so Bradner Team can run it on the Mac (it's a generated build output, never committed).
 
 ### S4.6 · Settings integration + performance pass
 - CRT, afterglow, shake slider, reduce flashes, colour-safe and volumes apply live and persist via SaveStore.
 - Performance: use MCP profiling plus a capture benchmark (no `--fixed-fps`) at 1440×1080 and 2732×2048: average fps ≥ 58, sim step ≤ DESIGN §16 budget. **In the cloud** the windowed renderer is Mesa llvmpipe (software GL, D023): enforce the headless sim-step budget and the draw-call/allocation budgets there, record the windowed fps as informational with the renderer string, and leave the ≥ 58 fps check to S5.5 on the Mac. Pool and batch until you hit it. Record the numbers in `docs/PERF.md`.
-- Session close: Netlify draft deploy if linked → URL in STATE.md.
 
 ---
 
@@ -55,4 +54,4 @@ Confirm S3 is done. Read DESIGN §10–§12, §14 and §16. **Visual work loop f
 Title / attract / menus polish, the iPad build, final balance. Park ideas.
 
 ## Human checkpoint after S4 (Bradner Team): the "wow" check
-Review and merge the `s4-signal-and-noise` branch. On the iPad (Safari, draft URL) with sound on: does a Plasma Nova feel huge? Is the CRT tasteful or too much? Any motion discomfort? Listen to the audio preview at `<draft URL>/qa/audio_preview.wav`.
+Review and merge the `s4-signal-and-noise` branch. On the Mac: `git pull`, `bash tools/verify.sh --gates G5` (web export), then `python3 -m http.server 8080 -d build/web` and open `http://<your-mac-ip>:8080` on a desktop browser, the iPad and an iPhone (D024: no Netlify until after S5). With sound on, on the iPad: does a Plasma Nova feel huge? Is the CRT tasteful or too much? Any motion discomfort? Render and listen to `build/qa/audio_preview.wav` with the command in STATE.md.

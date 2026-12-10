@@ -53,7 +53,6 @@ Confirm `python3 tools/milestones.py S1` shows `S1 6/6 done` and `bash tools/ver
 - Gauntlet runs full 15-wave runs (10 seeds × 3 skills in S2) → `build/telemetry/gauntlet.csv` (seed, skill, wave reached, cities lost per wave, score, victory).
 - `docs/BALANCE.md` v0: a telemetry table and notes. **Don't tune hard yet** (upgrades change everything in S3); only fix obvious spikes.
 - **Capture scenario `bestiary`:** all 5 enemies + Siege Lancer + Swarm Mothership + Carrier on screen with trails, and a mid-wave-12 chaos frame. Read the frames. Is every threat readable at a glance? Iterate on silhouettes and colours until yes.
-- Session close: if Netlify is linked, `netlify deploy --dir build/web --message "S2 draft"` (draft only) and put the URL in STATE.md.
 
 ---
 
@@ -61,4 +60,4 @@ Confirm `python3 tools/milestones.py S1` shows `S1 6/6 done` and `bash tools/ver
 Upgrades and the draft (S3), shaders and audio (S4), menus (S5).
 
 ## Human checkpoint after S2 (Bradner Team)
-Review and merge the `s2-threat-matrix` branch, then play the draft deploy through a few waves. Check: can you tell the threats apart instantly? Does wave 5+ feel tense rather than unfair? Do the W5 and W10 mini-bosses feel distinct, and does the W15 Carrier fight feel like a climax?
+Review and merge the `s2-threat-matrix` branch. On the Mac: `git pull`, `bash tools/verify.sh --gates G5` (web export), then `python3 -m http.server 8080 -d build/web` and open `http://<your-mac-ip>:8080` on a desktop browser, the iPad and an iPhone (D024: no Netlify until after S5). Play a few waves. Check: can you tell the threats apart instantly? Does wave 5+ feel tense rather than unfair? Do the W5 and W10 mini-bosses feel distinct, and does the W15 Carrier fight feel like a climax?
