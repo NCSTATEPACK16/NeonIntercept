@@ -20,6 +20,21 @@ Godot 4.7 · typed GDScript · zero external assets: every pixel is drawn in cod
 | `.claude/settings.json` | Permissions, plus a hook that re-reads STATE.md after compaction |
 | Starters | `project.godot`, `export_presets.cfg`, `tools/build_scenes.gd`, `tests/*.gd`, `game/main.gd`, `platform/web_hooks.gd`. Validated and fixed in S1.1 |
 
+## Play the latest build
+No build is hosted yet (D024: one Netlify deploy, after S5). Export and serve it yourself from a clone of the branch you want to play (`s1-first-light` until it is merged):
+
+```bash
+bash tools/verify.sh --gates G5
+```
+
+```bash
+python3 -m http.server 8080 -d build/web
+```
+
+Open `http://localhost:8080` on the same machine, or `http://<your-computer-ip>:8080` from an iPad or iPhone on the same Wi-Fi. G5 needs Godot 4.7.2 and its Web export templates (see the Mac setup below).
+
+**How to play (S1 build):** tap or click the sky to fire. The interceptor detonates exactly where you tapped. By default the nearest ready battery fires (**AUTO**). Tap a silo, or press `1` `2` `3`, to arm Rapid Flak, Plasma Nova or Twin-Rail; tap it again or press `Q` to return to AUTO. `P`/`Esc` pauses. Lose all six cities and it's game over: tap, or press `R`, to retry.
+
 ## Where things run (D015)
 | Sessions | Host | Why |
 |---|---|---|

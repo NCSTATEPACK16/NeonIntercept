@@ -181,3 +181,4 @@ func test_one_touch_fires_exactly_one_interceptor() -> void:
 	await wait_frames(1)
 	main.run.advance_ticks(1)
 	expect_eq(main.shots_fired(), 3, "releases never fire")
+	expect_eq(WebHooks.last_shots, 3, "__NEON_SHOTS mirrors the sim's FIRED events")

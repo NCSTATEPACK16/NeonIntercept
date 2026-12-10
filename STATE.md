@@ -2,21 +2,20 @@
 _Rolling handoff note. Rewrite the sections each turn and keep it under 120 lines. History lives in `git log` and `docs/DECISIONS.md`._
 
 ## Now
-- Session: S1 (FIRST LIGHT)
-- Turn: 5
-- Active milestone: S1.6 (S1.1–S1.5 done)
-- Last verify: NEON_VERIFY PASS session=S1 gates=G0..G7 skipped=none
+- Session: S1 (FIRST LIGHT) complete: 6/6 milestones done, awaiting the human checkpoint (review + merge `s1-first-light`)
+- Turn: 6
+- Active milestone: none in S1 (next session S2.1, after the merge)
+- Last verify: NEON_VERIFY PASS session=S1 gates=G0..G7 skipped=none (29 tests)
 - Host: cloud (S1–S4, `NeonIntercept` environment) · Mac (S5)
 - Branch: s1-first-light (pushed, upstream set)
 - Godot: 4.7.2-stable (cloud setup script pin)
 - Machine: Linux x86_64 · Godot 4.7.2.stable.official.ed1daf0bf · node v22.23.5 · Xvfb :99 (llvmpipe)
 
 ## Next
-1. S1.6: ship check. Smoke shots come from sim FIRED (already true), README local-run section, iOS preset check, final verify.
-- S1.5 built: `tests/acceptance/test_core_loop.gd` (3 tests); WebHooks mirrors its last values in static vars for native tests. Headless window is square (viewport 1440x1440): tests must convert world → window px via `get_viewport().get_final_transform()` before `Input.parse_input_event`.
-- S1.4 built: Main.tscn (RunController, World/{Backdrop,Terrain,Structures,Entities,Fx,Reticle}, Camera, HUD/Hud/{Score,Wave,Banner,Hint}); `view/` Palette, Neon, CitySkyline, layers; `game/` RunController (fixed step, PLAYING/WAVE_CLEAR/GAME_OVER, restart), InputBootstrap, PlayfieldLayout; `platform/safe_area.gd`; `ui/hud.gd`; `tests/unit/test_layout.gd`.
-- S1.3 built: `game/battery_selector.gd` (arming, silo tap targets), `tests/unit/test_batteries.gd` (9 tests).
-- S1.2 built: `sim/` (BattleSim, SimEvent, FireCommand, SimBattery/City/Enemy/Interceptor/Explosion, SimSpawn, BasicSpawner), `data/` (WeaponDef, EnemyDef, Catalog). Rail control point sits 72 % along the chord at 18 % perpendicular, which gives both DESIGN numbers (±14° launch, 18 % offset).
+1. Bradner Team: S1 human checkpoint (sessions/S1_FIRST_LIGHT.md), then start S2 on `s2-threat-matrix`.
+2. S2.1: WaveDirector replaces `sim/basic_spawner.gd` (keep `BattleSim.start_wave(plan)` as the seam); AutoPilot + G8.
+- S1.6 built: `__NEON_SHOTS` counts the sim's FIRED events (RunController), README "Play the latest build", iOS preset `targeted_device_family=2` (D019), `tests/unit/test_ship_check.gd`, netlify.toml comment aligned with D024.
+- S1 map: `sim/` BattleSim + entities + BasicSpawner; `data/` Catalog/WeaponDef/EnemyDef; `game/` Main, RunController, BatterySelector, InputBootstrap, PlayfieldLayout; `view/` Palette, Neon, CitySkyline, 6 layers; `ui/hud.gd`; `platform/` WebHooks, SafeArea.
 
 ## Blockers (need Bradner Team)
 - none

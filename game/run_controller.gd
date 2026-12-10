@@ -26,6 +26,8 @@ var state_ticks: int = 0
 
 var _accumulator: float = 0.0
 var _last_shots: int = -1
+## Interceptors fired this run, counted from the sim's FIRED events (what __NEON_SHOTS reports).
+var _fired: int = 0
 
 
 func start_run(seed_value: int, first_plan: Array[SimSpawn] = []) -> void:
@@ -34,6 +36,7 @@ func start_run(seed_value: int, first_plan: Array[SimSpawn] = []) -> void:
 	paused = false
 	_accumulator = 0.0
 	_last_shots = -1
+	_fired = 0
 	basic_waves = first_plan.is_empty()
 	if basic_waves:
 		sim.start_basic_wave(1)
@@ -49,7 +52,7 @@ func restart() -> void:
 
 
 func shots_fired() -> int:
-	return sim.shots_fired if sim != null else 0
+	return _fired
 
 
 func set_paused(value: bool) -> void:
@@ -111,6 +114,8 @@ func _handle_events(events: Array[SimEvent]) -> void:
 		return
 	for e: SimEvent in events:
 		match e.type:
+			SimEvent.Type.FIRED:
+				_fired += 1
 			SimEvent.Type.WAVE_CLEAR:
 				if state == State.PLAYING:
 					_set_state(State.WAVE_CLEAR)
@@ -135,8 +140,8 @@ func _set_state(new_state: State) -> void:
 
 
 func _sync_shots() -> void:
-	if sim != null and sim.shots_fired != _last_shots:
-		_last_shots = sim.shots_fired
+	if _fired != _last_shots:
+		_last_shots = _fired
 		WebHooks.set_shots(_last_shots)
 
 
