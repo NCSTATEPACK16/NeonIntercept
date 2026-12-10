@@ -16,6 +16,9 @@ const AIM_FLOOR_Y := 930.0
 const CITY_XS: Array[float] = [300.0, 420.0, 540.0, 900.0, 1020.0, 1140.0]
 const CITY_HALF_WIDTH := 46.0
 const SILO_HALF_WIDTH := 44.0
+## Silo tap target (arms the battery): ≥ 88 logical px wide and tall (DESIGN §1).
+const SILO_TAP_HALF_WIDTH := 64.0
+const SILO_TAP_TOP_Y := 900.0
 
 # ---------------------------------------------------------------- batteries (DESIGN §4)
 const EMP_DISABLE_SECONDS := 6.0
