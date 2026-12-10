@@ -1,0 +1,33 @@
+# Netlify config for the Godot web export.
+# Godot isn't on Netlify's build image, so the game is exported locally (verify gate G5) and the
+# prebuilt folder is uploaded with the CLI:
+#   draft (loops may do this):   netlify deploy --dir build/web --message "S2 draft"
+#   production (John only):      netlify deploy --prod --dir build/web
+# Git-triggered builds fail on purpose so a connected repo can never publish an empty site.
+
+[build]
+  publish = "build/web"
+  command = "echo 'NEON INTERCEPT deploys a prebuilt build/web from the CLI. See README.' && exit 1"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    # Not required by the single-threaded export; harmless, and lets a future threaded build work unchanged.
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "require-corp"
+    X-Content-Type-Options = "nosniff"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/*.service.worker.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/*.wasm"
+  [headers.values]
+    Content-Type = "application/wasm"

@@ -1,0 +1,44 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bash tools/verify.sh:*)",
+      "Bash(python3 tools/milestones.py:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git restore:*)",
+      "Bash(git stash:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git init:*)",
+      "Bash(godot:*)",
+      "Bash(npm install:*)",
+      "Bash(npx playwright install:*)",
+      "Bash(node tools/web/smoke.mjs:*)",
+      "Bash(bash tools/ios_build.sh:*)",
+      "Bash(xcodebuild:*)",
+      "Bash(xcrun simctl:*)",
+      "Bash(netlify status:*)",
+      "mcp__godot"
+    ],
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(netlify deploy --prod:*)",
+      "Bash(netlify deploy -p:*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && cat STATE.md 2>/dev/null; python3 tools/milestones.py --brief 2>/dev/null; true"
+          }
+        ]
+      }
+    ]
+  }
+}

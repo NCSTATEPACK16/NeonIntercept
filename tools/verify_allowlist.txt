@@ -1,0 +1,10 @@
+# verify_allowlist.txt: extended regexes for BENIGN engine log lines that verify.sh may ignore.
+# Rules:
+#  - One regex per line, each preceded by a comment saying why it is benign and when it was added.
+#  - Never allowlist anything containing res:// (verify.sh re-adds those lines regardless).
+#  - Never allowlist SCRIPT ERROR, Parse Error, leaks, or shader errors from our code.
+#  - Keep this list short; prefer fixing the cause.
+#
+# Example (do not uncomment unless you actually see it and confirm it is benign):
+# # macOS windowed run: Godot notes the deprecated OpenGL driver; harmless (S1.1, 2026-12-xx)
+# ^WARNING: .*OpenGL is deprecated

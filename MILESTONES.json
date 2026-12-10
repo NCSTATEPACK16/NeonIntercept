@@ -1,0 +1,83 @@
+{
+  "project": "NEON INTERCEPT",
+  "engine": "Godot 4.7.x stable, GL Compatibility, typed GDScript",
+  "targets": ["web/netlify (single-threaded)", "ipad (Godot iOS export -> Xcode)"],
+  "status_values": ["todo", "in_progress", "done", "blocked"],
+  "sessions": [
+    {
+      "id": "S1",
+      "name": "FIRST LIGHT - foundation + playable vertical slice",
+      "prompt": "sessions/S1_FIRST_LIGHT.md",
+      "covers_original": ["M1", "M2"],
+      "turn_cap": 45,
+      "milestones": [
+        {"id": "S1.1", "title": "Walking skeleton: G0-G7 green on starter project", "status": "todo", "notes": []},
+        {"id": "S1.2", "title": "Deterministic sim core (BattleSim, entities, damage model, catalog)", "status": "todo", "notes": []},
+        {"id": "S1.3", "title": "Three batteries (Flak, Plasma Nova cloud, Twin-Rail) + AUTO select", "status": "todo", "notes": []},
+        {"id": "S1.4", "title": "Playfield, neon look, any-aspect layout", "status": "todo", "notes": []},
+        {"id": "S1.5", "title": "Core loop + acceptance harness (3 batteries, intercept, game over)", "status": "todo", "notes": []},
+        {"id": "S1.6", "title": "Ship check: smoke fires shots, draft deploy, iOS preset", "status": "todo", "notes": []}
+      ]
+    },
+    {
+      "id": "S2",
+      "name": "THREAT MATRIX - wave director, arsenal, scoring, 10-wave run",
+      "prompt": "sessions/S2_THREAT_MATRIX.md",
+      "covers_original": ["M3"],
+      "turn_cap": 50,
+      "milestones": [
+        {"id": "S2.1", "title": "WaveDirector + AutoPilot v0 + gauntlet gate (G8)", "status": "todo", "notes": []},
+        {"id": "S2.2", "title": "MIRV Splitter + Bunker Buster", "status": "todo", "notes": []},
+        {"id": "S2.3", "title": "Stealth Glider + EMP Drone", "status": "todo", "notes": []},
+        {"id": "S2.4", "title": "Scoring, combos, wave tally", "status": "todo", "notes": []},
+        {"id": "S2.5", "title": "10-wave run + Orbital Carrier boss", "status": "todo", "notes": []},
+        {"id": "S2.6", "title": "AutoPilot skills, telemetry, bestiary look", "status": "todo", "notes": []}
+      ]
+    },
+    {
+      "id": "S3",
+      "name": "COMMAND DOCTRINE - draft, 16 upgrades, modes, persistence",
+      "prompt": "sessions/S3_COMMAND_DOCTRINE.md",
+      "covers_original": ["M5", "M6 (persistence)"],
+      "turn_cap": 45,
+      "milestones": [
+        {"id": "S3.1", "title": "Upgrade framework (Modifiers) + draft generator", "status": "todo", "notes": []},
+        {"id": "S3.2", "title": "Weapon & stat upgrades (9)", "status": "todo", "notes": []},
+        {"id": "S3.3", "title": "Defensive systems (7)", "status": "todo", "notes": []},
+        {"id": "S3.4", "title": "Tally + draft UI; wave1 -> upgrade -> wave2 acceptance", "status": "todo", "notes": []},
+        {"id": "S3.5", "title": "Modes (Endless, Daily Strike) + SaveStore persistence", "status": "todo", "notes": []},
+        {"id": "S3.6", "title": "Balance pass 1 (bot drafts) + BALANCE.md", "status": "todo", "notes": []}
+      ]
+    },
+    {
+      "id": "S4",
+      "name": "SIGNAL & NOISE - shaders, game feel, procedural audio",
+      "prompt": "sessions/S4_SIGNAL_AND_NOISE.md",
+      "covers_original": ["M4", "M6 (audio, CRT)"],
+      "turn_cap": 55,
+      "milestones": [
+        {"id": "S4.1", "title": "Render stack, Palette, neon tubes, afterglow, VectorFont", "status": "todo", "notes": []},
+        {"id": "S4.2", "title": "Shaders: shockwave, plasma, CRT/bloom (Compatibility-safe)", "status": "todo", "notes": []},
+        {"id": "S4.3", "title": "Motion & feel: trails, particles, shake, hit-stop, slow-mo finale", "status": "todo", "notes": []},
+        {"id": "S4.4", "title": "AudioSynth SFX (baked, time-sliced, web samples)", "status": "todo", "notes": []},
+        {"id": "S4.5", "title": "Music director (synthwave intensity loops, stingers)", "status": "todo", "notes": []},
+        {"id": "S4.6", "title": "Settings integration + performance pass (PERF.md)", "status": "todo", "notes": []}
+      ]
+    },
+    {
+      "id": "S5",
+      "name": "LAUNCH - iPad build, front end, polish, stress, release candidates",
+      "prompt": "sessions/S5_LAUNCH.md",
+      "covers_original": ["M7"],
+      "turn_cap": 55,
+      "milestones": [
+        {"id": "S5.1", "title": "iPad build pipeline: icons, iOS export, simulator run (G9)", "status": "todo", "notes": []},
+        {"id": "S5.2", "title": "Front end: title/attract, menus, pause, results, first-run", "status": "todo", "notes": []},
+        {"id": "S5.3", "title": "iPad + web polish: safe area, resize, multitouch, PWA", "status": "todo", "notes": []},
+        {"id": "S5.4", "title": "Gauntlet 50 seeds + endless endurance + balance pass 2", "status": "todo", "notes": []},
+        {"id": "S5.5", "title": "Release candidates: Netlify draft RC, iOS release project + docs", "status": "todo", "notes": []},
+        {"id": "S5.6", "title": "Final visual review, README, CHANGELOG, handoff", "status": "todo", "notes": []}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+extends SceneTree
+## Generates every .tscn in the project from code. Never hand-edit generated scenes:
+## change a builder here and re-run
+##   godot --headless --path . -s res://tools/build_scenes.gd
+## Prints "BUILD_SCENES OK" and quits 0 on success, or quits 1 on any failure.
+## Add one _build_* function per scene. Always save through _save_scene().
+
+const MAIN_SCRIPT := "res://game/main.gd"
+
+var _ok: bool = true
+
+
+func _initialize() -> void:
+	_build_main()
+	if _ok:
+		print("BUILD_SCENES OK")
+		quit(0)
+	else:
+		printerr("BUILD_SCENES FAILED")
+		quit(1)
+
+
+func _build_main() -> void:
+	var root := Node2D.new()
+	root.name = "Main"
+	root.set_script(load(MAIN_SCRIPT))
+	var world := Node2D.new()
+	world.name = "World"
+	root.add_child(world)
+	var hud := CanvasLayer.new()
+	hud.name = "HUD"
+	hud.layer = 10
+	root.add_child(hud)
+	_save_scene(root, "res://scenes/Main.tscn")
+
+
+## Packs `root` into `path`. Sets owners first (PackedScene.pack() silently drops nodes without
+## an owner), frees `root`, then reloads the file and compares node counts.
+func _save_scene(root: Node, path: String) -> void:
+	_set_owner_recursive(root, root)
+	var expected := _count_nodes(root)
+	var packed := PackedScene.new()
+	var err := packed.pack(root)
+	root.free()
+	if err != OK:
+		_fail("pack failed for %s: %s" % [path, error_string(err)])
+		return
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
+	err = ResourceSaver.save(packed, path)
+	if err != OK:
+		_fail("save failed for %s: %s" % [path, error_string(err)])
+		return
+	var reloaded := ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	if reloaded == null:
+		_fail("reload failed for %s" % path)
+		return
+	var instance := reloaded.instantiate()
+	var actual := _count_nodes(instance)
+	instance.free()
+	if actual != expected:
+		_fail("%s: expected %d nodes after round-trip, got %d (owner not set?)" % [path, expected, actual])
+		return
+	print("  wrote %s (%d nodes)" % [path, actual])
+
+
+func _set_owner_recursive(node: Node, scene_root: Node) -> void:
+	for child: Node in node.get_children():
+		child.owner = scene_root
+		_set_owner_recursive(child, scene_root)
+
+
+func _count_nodes(node: Node) -> int:
+	var total := 1
+	for child: Node in node.get_children():
+		total += _count_nodes(child)
+	return total
+
+
+func _fail(message: String) -> void:
+	_ok = false
+	printerr("BUILD_SCENES: " + message)

@@ -1,0 +1,22 @@
+# Godot
+.godot/
+*.translation
+export_credentials.cfg
+
+# Build and generated outputs (recreated by tools/verify.sh)
+build/
+generated/
+
+# Godot MCP runtime artifacts
+.mcp/
+
+# Tooling
+tools/web/node_modules/
+__pycache__/
+*.pyc
+.milestones.*.json
+
+# Local machine config (Team ID is copied into export_presets.cfg by S5.1)
+.apple-team-id
+.env
+.DS_Store
