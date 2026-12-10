@@ -1,20 +1,21 @@
-# Session S2 · THREAT MATRIX: wave director, full enemy arsenal, scoring, 10-wave run
+# Session S2 · THREAT MATRIX: wave director, full enemy arsenal, scoring, 15-wave run with three bosses
 Covers original **M3**, plus scoring and combos, the run structure, the boss, and the AutoPilot bot that later sessions use for stress, balance and attract mode.
-**Turn cap: 50** · Requires: S1 done · Gates required: **G0–G8** (G8 gauntlet is new and is introduced by S2.1)
+**Turn cap: 60** · Requires: S1 done · Gates required: **G0–G8** (G8 gauntlet is new and is introduced by S2.1)
 
 ## Paste into Claude Code (fresh session, auto mode on)
 ```
-/goal Complete Session S2 of NEON INTERCEPT by following sessions/S2_THREAT_MATRIX.md together with CLAUDE.md, STATE.md and MILESTONES.json. The goal is met only when the latest turn contains the raw tool output of these three commands, run in this order after the final commit: (1) `bash tools/verify.sh --session S2`, whose last line starts with `NEON_VERIFY PASS session=S2`; (2) `python3 tools/milestones.py S2`, which prints `S2 6/6 done`; (3) `git status --porcelain`, which prints nothing. A summary or claim without that raw output does not count. Constraints throughout: sim/ stays pure and deterministic, no hand-edited .tscn files, no image/audio/font/model files or addons added, no git push, no production deploy. If a turn prints `NEON_BLOCKED:` the goal is impossible. Alternatively the goal ends when the Turn Report shows Turn 50/50.
+/goal Complete Session S2 of NEON INTERCEPT by following sessions/S2_THREAT_MATRIX.md together with CLAUDE.md, STATE.md and MILESTONES.json. The goal is met only when the latest turn contains the raw tool output of these four commands, run in this order after the final commit: (1) `bash tools/verify.sh --session S2`, whose last line starts with `NEON_VERIFY PASS session=S2`; (2) `python3 tools/milestones.py S2`, which prints `S2 7/7 done`; (3) `git status --porcelain`, which prints nothing; (4) `git log @{u}..HEAD`, which prints nothing (everything is pushed). A summary or claim without that raw output does not count. Constraints throughout: sim/ stays pure and deterministic, no hand-edited .tscn files, no image/audio/font/model files or addons added, push green commits only to this session's branch `s2-threat-matrix` (never main, never force), no production deploy. If a turn prints `NEON_BLOCKED:` the goal is impossible. Alternatively the goal ends when the Turn Report shows Turn 60/60.
 ```
 
 ## Before you start
 Confirm `python3 tools/milestones.py S1` shows `S1 6/6 done` and `bash tools/verify.sh --session S1` passes. If not, fix S1 first and record it in STATE.md. Read DESIGN §6–§8 and §17.
+**Branch:** `git fetch origin && git checkout -B s2-threat-matrix origin/main`, then `git push -u origin s2-threat-matrix` once so `@{u}` exists. Push after every green commit. Runs in a cloud session on the `NeonIntercept` environment (see CLAUDE.md › Hosts).
 
 ---
 
 ### S2.1 · WaveDirector + AutoPilot v0 + gauntlet gate (introduces G8)
 - `sim/wave_director.gd`: `(run_seed, wave, modifiers) -> WaveDef` with the budget `B(w)=8+4w`, costs, unlock schedule, salvo pacing, final push, speed scaling (DESIGN §7). Pure and deterministic.
-- `sim/autopilot.gd` (`AutoPilot`): reads sim state and issues `FireCommand`s with reaction delay, aim noise (from its own seeded RNG) and lead prediction (solve for interceptor arrival = enemy position). v0 can be "veteran-ish"; skills come in S2.6.
+- `sim/autopilot.gd` (`AutoPilot`): reads sim state and issues `FireCommand`s with reaction delay, aim noise (from its own seeded RNG) and lead prediction (solve for interceptor arrival = enemy position). v0 can be "veteran-ish"; skills come in S2.7.
 - `tests/gauntlet/test_gauntlet.gd`: for N seeds (`--seeds=N`, default 10 in S2) run waves 1→3 at sim speed with the bot. Assert no errors, termination within the tick limit, and **replay determinism** (re-run each seed from its recorded commands and require an equal `state_hash()`). Write `build/telemetry/gauntlet.csv`.
 - **Tests (unit):** budget per wave, unlock schedule, the same seed gives an identical spawn list (compare serialised WaveDef), a different seed differs, wave-clear detection.
 
@@ -35,16 +36,23 @@ Confirm `python3 tools/milestones.py S1` shows `S1 6/6 done` and `bash tools/ver
 - HUD: score count-up, combo popup text (basic; it gets juiced in S4).
 - **Tests:** exact scores for ≥ 5 scripted scenarios (single kill at wave 3; triple combo; Twin-Rail double kill; tally with 4 cities and 7 unused ammo; PERFECT).
 
-### S2.5 · 10-wave run + Orbital Carrier
-- RunController flow: `WAVE_INTRO → COMBAT → WAVE_CLEAR → TALLY → (DRAFT placeholder: auto-continue) → next`; wave 10 = Carrier + escorts. `VICTORY` after the core kill and wave clear. `GAME_OVER` path unchanged. Emit a `FINALE` event on the deciding kill (the slow-mo presentation comes in S4).
+### S2.5 · 15-wave run + Orbital Carrier (W15)
+- RunController flow: `WAVE_INTRO → COMBAT → WAVE_CLEAR → TALLY → (DRAFT placeholder: auto-continue) → next`. Boss slots per DESIGN §7: W5 Siege Lancer, W10 Swarm Mothership (both built in S2.6; until then those waves run as normal waves), **W15 = Carrier + escorts**. `VICTORY` after the Carrier core kill and wave clear. `GAME_OVER` path unchanged. Emit a `FINALE` event on the deciding kill (the slow-mo presentation comes in S4).
 - Carrier: 3 pods (hp 2 each) → core shield drops → core hp 6. Launches a MIRV or 2 drones every 4–6 s. Bounces at the edges.
-- **Tests:** pods are required before the core takes damage · launch cadence within range · victory transition · a full 10-wave run with the bot completes on at least one seed (it doesn't need to win) · WebHooks states (`PLAYING`, `VICTORY`, `GAME_OVER`).
+- **Tests:** pods are required before the core takes damage · launch cadence within range · victory transition · a full 15-wave run with the bot completes on at least one seed (it doesn't need to win) · WebHooks states (`PLAYING`, `VICTORY`, `GAME_OVER`).
 
-### S2.6 · AutoPilot skills, telemetry, bestiary look
+### S2.6 · Mini-bosses: Siege Lancer (W5) + Swarm Mothership (W10)
+- `SimBoss` variants built from `EnemyDef`/boss defs in `catalog.gd` with every number from DESIGN §6. Escorts use 60 % of the wave budget (DESIGN §7). Both emit events for the view and audio hooks (`BOSS_PLATE_BROKEN`, `LANCER_CHARGE_START`, `LANCER_BEAM`, `BAY_OPEN`, `BAY_CLOSE`, `BOSS_DEFEATED`).
+- **Siege Lancer:** descends to its hold line, plate order front → flanks → core, 6.0 s beam charge at a seeded living city, any damage resets the charge, a completed charge destroys that city (shield rules from S3 apply later through Modifiers).
+- **Swarm Mothership:** bounce traverse, bay cycle (open 1.6 s every 5.0 s), alternating payloads (3 EMP drones / 2 Stealth Gliders), damage only while the bay is open.
+- View: Lancer = long faceted lance with plates that crack off and a beam charge line to its target; Mothership = wide hull with a glowing bay that irises open. Colours from the new Palette tokens.
+- **Tests:** Lancer: flank/core immune while the front plate stands · core immune while any plate stands · charge resets on damage (assert the tick counter) · an uninterrupted charge kills exactly one city and the targeted one · Mothership: an explosion overlapping the closed bay deals 0 · launch cadence and alternation over 3 cycles · payload counts · each boss wave clears only after the boss dies · WebHooks/flow unchanged · the bot reaches W5 and W10 on ≥ 1 seed in the gauntlet.
+
+### S2.7 · AutoPilot skills, telemetry, bestiary look
 - Skill presets **novice / veteran / ace** (DESIGN §17), with battery-choice heuristics (Plasma for clusters, Rail for armour/stealth, Flak otherwise).
-- Gauntlet runs full 10-wave runs (10 seeds × 3 skills in S2) → `build/telemetry/gauntlet.csv` (seed, skill, wave reached, cities lost per wave, score, victory).
+- Gauntlet runs full 15-wave runs (10 seeds × 3 skills in S2) → `build/telemetry/gauntlet.csv` (seed, skill, wave reached, cities lost per wave, score, victory).
 - `docs/BALANCE.md` v0: a telemetry table and notes. **Don't tune hard yet** (upgrades change everything in S3); only fix obvious spikes.
-- **Capture scenario `bestiary`:** all 5 enemies + Carrier on screen with trails, and a mid-wave-8 chaos frame. Read the frames. Is every threat readable at a glance? Iterate on silhouettes and colours until yes.
+- **Capture scenario `bestiary`:** all 5 enemies + Siege Lancer + Swarm Mothership + Carrier on screen with trails, and a mid-wave-12 chaos frame. Read the frames. Is every threat readable at a glance? Iterate on silhouettes and colours until yes.
 - Session close: if Netlify is linked, `netlify deploy --dir build/web --message "S2 draft"` (draft only) and put the URL in STATE.md.
 
 ---
@@ -52,5 +60,5 @@ Confirm `python3 tools/milestones.py S1` shows `S1 6/6 done` and `bash tools/ver
 ## Out of scope for S2
 Upgrades and the draft (S3), shaders and audio (S4), menus (S5).
 
-## Human checkpoint after S2 (John)
-Play the draft deploy through a few waves. Check: can you tell the threats apart instantly? Does wave 5+ feel tense rather than unfair? Does the Carrier fight feel like a climax?
+## Human checkpoint after S2 (Bradner Team)
+Review and merge the `s2-threat-matrix` branch, then play the draft deploy through a few waves. Check: can you tell the threats apart instantly? Does wave 5+ feel tense rather than unfair? Do the W5 and W10 mini-bosses feel distinct, and does the W15 Carrier fight feel like a climax?

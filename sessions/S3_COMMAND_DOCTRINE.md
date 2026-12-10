@@ -4,11 +4,12 @@ Covers original **M5** and the persistence part of **M6**, plus the original har
 
 ## Paste into Claude Code (fresh session, auto mode on)
 ```
-/goal Complete Session S3 of NEON INTERCEPT by following sessions/S3_COMMAND_DOCTRINE.md together with CLAUDE.md, STATE.md and MILESTONES.json. The goal is met only when the latest turn contains the raw tool output of these three commands, run in this order after the final commit: (1) `bash tools/verify.sh --session S3`, whose last line starts with `NEON_VERIFY PASS session=S3`; (2) `python3 tools/milestones.py S3`, which prints `S3 6/6 done`; (3) `git status --porcelain`, which prints nothing. A summary or claim without that raw output does not count. Constraints throughout: upgrades act only through the Modifiers aggregate, sim/ stays pure and deterministic, no hand-edited .tscn files, no image/audio/font/model files or addons added, no git push, no production deploy. If a turn prints `NEON_BLOCKED:` the goal is impossible. Alternatively the goal ends when the Turn Report shows Turn 45/45.
+/goal Complete Session S3 of NEON INTERCEPT by following sessions/S3_COMMAND_DOCTRINE.md together with CLAUDE.md, STATE.md and MILESTONES.json. The goal is met only when the latest turn contains the raw tool output of these four commands, run in this order after the final commit: (1) `bash tools/verify.sh --session S3`, whose last line starts with `NEON_VERIFY PASS session=S3`; (2) `python3 tools/milestones.py S3`, which prints `S3 6/6 done`; (3) `git status --porcelain`, which prints nothing; (4) `git log @{u}..HEAD`, which prints nothing (everything is pushed). A summary or claim without that raw output does not count. Constraints throughout: upgrades act only through the Modifiers aggregate, sim/ stays pure and deterministic, no hand-edited .tscn files, no image/audio/font/model files or addons added, push green commits only to this session's branch `s3-command-doctrine` (never main, never force), no production deploy. If a turn prints `NEON_BLOCKED:` the goal is impossible. Alternatively the goal ends when the Turn Report shows Turn 45/45.
 ```
 
 ## Before you start
 Confirm S2 is done and its session verify passes. Read DESIGN §9, §13 (tally/draft) and §15. In S3, verify.sh runs the gauntlet with 20 seeds (override with `NEON_GAUNTLET_SEEDS` only for local experiments).
+**Branch:** `git fetch origin && git checkout -B s3-command-doctrine origin/main`, then `git push -u origin s3-command-doctrine` once so `@{u}` exists. Push after every green commit. Runs in a cloud session on the `NeonIntercept` environment (see CLAUDE.md › Hosts).
 
 ---
 
@@ -50,5 +51,5 @@ City Energy Shields (absorb, wave-start recharge, dome visual), Auto-CIWS (targe
 ## Out of scope for S3
 Shaders, audio, final menus and title, iPad build.
 
-## Human checkpoint after S3 (John)
-Play 2–3 full runs on the draft URL. Check: are the draft choices interesting (not obvious)? Do builds feel different? Is the Daily Strike worth coming back for?
+## Human checkpoint after S3 (Bradner Team)
+Review and merge the `s3-command-doctrine` branch, then play 2–3 full runs on the draft URL. Check: are the draft choices interesting (not obvious)? Do builds feel different? Is the Daily Strike worth coming back for?

@@ -16,7 +16,7 @@ __pycache__/
 *.pyc
 .milestones.*.json
 
-# Local machine config (Team ID is copied into export_presets.cfg by S5.1)
+# Local machine config (Team ID is committed in export_presets.cfg, D017)
 .apple-team-id
 .env
 .DS_Store

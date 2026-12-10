@@ -4,11 +4,12 @@ Covers original **M4** and the audio + CRT parts of **M6**. This is the session 
 
 ## Paste into Claude Code (fresh session, auto mode on)
 ```
-/goal Complete Session S4 of NEON INTERCEPT by following sessions/S4_SIGNAL_AND_NOISE.md together with CLAUDE.md, STATE.md and MILESTONES.json. The goal is met only when the latest turn contains the raw tool output of these three commands, run in this order after the final commit: (1) `bash tools/verify.sh --session S4`, whose last line starts with `NEON_VERIFY PASS session=S4`; (2) `python3 tools/milestones.py S4`, which prints `S4 6/6 done`; (3) `git status --porcelain`, which prints nothing. A summary or claim without that raw output does not count. Constraints throughout: zero external assets (all visuals drawn or shaded, all audio synthesised in code), renderer stays gl_compatibility, no hand-edited .tscn files, no addons, no git push, no production deploy. If a turn prints `NEON_BLOCKED:` the goal is impossible. Alternatively the goal ends when the Turn Report shows Turn 55/55.
+/goal Complete Session S4 of NEON INTERCEPT by following sessions/S4_SIGNAL_AND_NOISE.md together with CLAUDE.md, STATE.md and MILESTONES.json. The goal is met only when the latest turn contains the raw tool output of these four commands, run in this order after the final commit: (1) `bash tools/verify.sh --session S4`, whose last line starts with `NEON_VERIFY PASS session=S4`; (2) `python3 tools/milestones.py S4`, which prints `S4 6/6 done`; (3) `git status --porcelain`, which prints nothing; (4) `git log @{u}..HEAD`, which prints nothing (everything is pushed). A summary or claim without that raw output does not count. Constraints throughout: zero external assets (all visuals drawn or shaded, all audio synthesised in code), renderer stays gl_compatibility, no hand-edited .tscn files, no addons, push green commits only to this session's branch `s4-signal-and-noise` (never main, never force), no production deploy. If a turn prints `NEON_BLOCKED:` the goal is impossible. Alternatively the goal ends when the Turn Report shows Turn 55/55.
 ```
 
 ## Before you start
 Confirm S3 is done. Read DESIGN §10–§12, §14 and §16. **Visual work loop for this session:** change → `verify --quick` → capture (G7) or MCP screenshot → **Read the PNGs** → critique in one line against the DESIGN checklist → iterate. Keep the best frames' paths in STATE.md.
+**Branch:** `git fetch origin && git checkout -B s4-signal-and-noise origin/main`, then `git push -u origin s4-signal-and-noise` once so `@{u}` exists. Push after every green commit. Runs in a cloud session on the `NeonIntercept` environment (see CLAUDE.md › Hosts).
 
 ---
 
@@ -41,11 +42,11 @@ Confirm S3 is done. Read DESIGN §10–§12, §14 and §16. **Visual work loop f
 - 4 equal-length 4-bar loops (A minor, 112 BPM), intensities 0–3, baked after the SFX. All start in the same frame, and volumes crossfade on a threat metric. Stingers (wave start/clear, game over, victory). Ducking on big blasts.
 - Native-only option (behind a flag, off by default): a live bassline through `AudioStreamGenerator` (`playback_type = Stream`) with threat-modulated filter. Never on web.
 - **Tests:** loop lengths equal to the sample · `loop_end` exact · deterministic intensity mapping for scripted threat inputs · ducking envelope restores.
-- Listening check: render 20 s of the mix to `build/qa/audio_preview.wav` (debug-only tool script) and note in STATE.md that John should listen to it.
+- Listening check: render 20 s of the mix to `build/qa/audio_preview.wav` (debug-only tool script) and note in STATE.md that Bradner Team should listen to it. In the cloud, also copy it to `build/web/qa/audio_preview.wav` before the session's draft deploy so it's reachable at `<draft URL>/qa/audio_preview.wav` (it's a generated build output, never committed).
 
 ### S4.6 · Settings integration + performance pass
 - CRT, afterglow, shake slider, reduce flashes, colour-safe and volumes apply live and persist via SaveStore.
-- Performance: use MCP profiling plus a capture benchmark (no `--fixed-fps`) at 1440×1080 and 2732×2048: average fps ≥ 58, sim step ≤ DESIGN §16 budget. Pool and batch until you hit it. Record the numbers in `docs/PERF.md`.
+- Performance: use MCP profiling plus a capture benchmark (no `--fixed-fps`) at 1440×1080 and 2732×2048: average fps ≥ 58, sim step ≤ DESIGN §16 budget. **In the cloud** the windowed renderer is Mesa llvmpipe (software GL, D023): enforce the headless sim-step budget and the draw-call/allocation budgets there, record the windowed fps as informational with the renderer string, and leave the ≥ 58 fps check to S5.5 on the Mac. Pool and batch until you hit it. Record the numbers in `docs/PERF.md`.
 - Session close: Netlify draft deploy if linked → URL in STATE.md.
 
 ---
@@ -53,5 +54,5 @@ Confirm S3 is done. Read DESIGN §10–§12, §14 and §16. **Visual work loop f
 ## Out of scope for S4
 Title / attract / menus polish, the iPad build, final balance. Park ideas.
 
-## Human checkpoint after S4 (John): the "wow" check
-On the iPad (Safari, draft URL) with sound on: does a Plasma Nova feel huge? Is the CRT tasteful or too much? Any motion discomfort? Listen to `build/qa/audio_preview.wav` on your Mac.
+## Human checkpoint after S4 (Bradner Team): the "wow" check
+Review and merge the `s4-signal-and-noise` branch. On the iPad (Safari, draft URL) with sound on: does a Plasma Nova feel huge? Is the CRT tasteful or too much? Any motion discomfort? Listen to the audio preview at `<draft URL>/qa/audio_preview.wav`.

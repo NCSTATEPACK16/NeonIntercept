@@ -3,19 +3,19 @@
 **Store name:** Neon Intercept · **Subtitle:** Arcade Missile Defense (App Store limits: 30 characters each).
 Never use "Missile Command" (an Atari trademark) in the name, subtitle, keywords or screenshots.
 
-Source of truth for mechanics and numbers. Code reads numbers from `res://data/catalog.gd`, which mirrors the tables here. Every number is a **starting value**: tuning is allowed (S3.6, S5.3), but update this file in the same commit and say why in `docs/DECISIONS.md`.
+Source of truth for mechanics and numbers. Code reads numbers from `res://data/catalog.gd`, which mirrors the tables here. Every number is a **starting value**: tuning is allowed (S3.6, S5.5), but update this file in the same commit and say why in `docs/DECISIONS.md`.
 
 ---
 
 ## 0. Pitch & pillars
 
-A neon-vector arcade missile-defense game for iPad and the browser, in the spirit of the 1980 classic. You defend six cities with three specialised batteries. Between waves you draft upgrades that turn your defence into a machine of chain lightning, plasma clouds and point-defence turrets.
+A neon-vector arcade missile-defense game for iPad, iPhone and the browser, in the spirit of the 1980 classic. You defend six cities with three specialised batteries. Between waves you draft upgrades that turn your defence into a machine of chain lightning, plasma clouds and point-defence turrets.
 
-1. **Readable chaos.** Every threat has a distinct silhouette, colour, trail and sound. You can read the sky at a glance, even at wave 10.
+1. **Readable chaos.** Every threat has a distinct silhouette, colour, trail and sound. You can read the sky at a glance, even at wave 15.
 2. **Every tap matters.** The interception math is exact and deterministic. Skill means prediction and choosing the right battery, not luck.
 3. **Builds, not stats.** Upgrades change how you play (arcs, clouds, turrets, shields), and synergies are visible.
 4. **Feels expensive, costs nothing.** No asset files. Everything is drawn from code or synthesised, and it still looks and sounds premium.
-5. **Touch-native.** Designed for fingers on an iPad first, with mouse and keyboard as equals on the web.
+5. **Touch-native.** Designed for fingers on an iPad first (and an iPhone), with mouse and keyboard as equals on the web.
 
 ## 1. Platforms & presentation
 
@@ -23,11 +23,12 @@ A neon-vector arcade missile-defense game for iPad and the browser, in the spiri
 |---|---|
 | Engine | Godot **4.7.x stable**, typed GDScript, renderer **GL Compatibility** everywhere |
 | Web | Netlify, **single-threaded** export (no COOP/COEP dependency, best Safari/iPad behaviour), wasm32 |
-| iPad | Godot iOS export → Xcode project → iPad simulator / device / TestFlight. iPad-only device family |
+| iPad + iPhone | Godot iOS export → Xcode project → simulator / device / TestFlight. **Universal** device family (iPhone + iPad, D019). Same playfield on both; landscape-locked on iPhone |
 | Logical playfield | **1440 × 1080** (4:3). `stretch_mode=canvas_items`, `aspect=expand` |
-| Any window size | iPadOS 26 can resize any app window, and browsers resize too. The playfield is always fit and centred. Extra width shows extended terrain and skyline; extra height shows more sky (spawns still start at the playfield top). If the window drops below 640 × 480 points (CSS px on web), pause and show **ENLARGE WINDOW** |
+| Any window size | iPadOS 26 can resize any app window, and browsers resize too. The playfield is always fit and centred. Extra width shows extended terrain and skyline; extra height shows more sky (spawns still start at the playfield top). On a ~19.5:9 iPhone in landscape the fit is height-limited, so extra width shows extended terrain. If the window drops below **568 × 320 points** (CSS px on web; iPhone SE landscape is the floor), pause and show **ENLARGE WINDOW** |
 | Safe areas | HUD anchors inside `DisplayServer.get_display_safe_area()` mapped to canvas. Keep the **top-left 120 × 80** free of interactive UI (iPad window controls) |
-| Orientation | Landscape preferred. Portrait-ish windows must still work (letterboxed) |
+| Orientation | iPad/web: landscape preferred, portrait-ish windows must still work (letterboxed). iPhone: landscape only (both directions) |
+| Touch targets | ≥ 88 logical px **and** ≥ 44 pt physical. On phones the HUD, cards and menus scale up by physical size to keep this |
 | Frame rate | 60 fps target. The sim runs a fixed 60 Hz step regardless of render rate |
 
 ## 2. Controls
@@ -91,19 +92,22 @@ Speeds are for wave 1 and scale `×(1 + 0.06·(wave−1))`, capped ×1.8 (endles
 | EMP Drone | W3 | 1 | 10 | 120 horizontal | Enters from a side in the EMP band. Sine zig-zag (amplitude 40 px, period 1.6 s). When \|dx\| < 24 px to a live, non-disabled battery, **dives** at 260 px/s | Batteries only | 80 | Green diamond with rotor arcs, electric buzz. Reaching a silo → 6 s disable, drone consumed. Exits the far side if there's no valid target |
 | Stealth Glider | W4 | 1 | 7 | 70 | Quadratic Bézier glide (lateral control offset 15–30 % of width) | City | 60 | Grey chevron. Radar cycle: **visible 1.4 s / hidden 1.0 s** (hidden means not drawn, except a faint shimmer in the last 0.2 s). **Always collidable** |
 | Bunker Buster | W5 | **2** | 11 | 38 | Straight with a slow ±6 px wobble | Battery 60 % / city 40 % | 100 | Orange armoured hexagon. Cracked plates after the first hit. Heavy thud |
-| Orbital Carrier (boss) | W10 | 3 pods × 2 + core 6 | — | 30 horizontal | Crosses the top (y≈90), bounces at the edges | Launches 1 MIRV or 2 EMP drones every 4–6 s | Pod 500, core 2500 | Magenta polygonal hull. The core is shielded until all pods are destroyed. Core kill triggers the finale |
+| Siege Lancer (mini-boss) | W5 | Front plate 3 → flank plates 2 + 2 → core 4 | core 22 | 18 descending | Descends from the top centre and holds at y≈420 | One living city per charge (seeded) | Plate 300, core 1500 | Coral faceted lance. Plates must break in order: front first, then both flanks; the core is immune until all plates are gone. **Beam:** charges for 6.0 s (a charge line is drawn to the target city); **any damage during a charge resets it**; a completed charge destroys that city (a shield absorbs it like a warhead). Plates crack off with sparks |
+| Swarm Mothership (mini-boss) | W10 | Core 8 | bay 26 | 26 horizontal | Crosses the top (y≈140), bounces at the edges | Launches 3 EMP drones or 2 Stealth Gliders (alternating) per bay cycle | 3000 | Acid-lime wide hull with an iris bay. **Bay cycle:** closed 3.4 s, open 1.6 s (5.0 s period); it launches as the bay opens. The core takes damage **only while the bay is open** (1 per explosion instance, as usual) |
+| Orbital Carrier (boss) | W15 | 3 pods × 2 + core 6 | — | 30 horizontal | Crosses the top (y≈90), bounces at the edges | Launches 1 MIRV or 2 EMP drones every 4–6 s | Pod 500, core 2500 | Magenta polygonal hull. The core is shielded until all pods are destroyed. Core kill triggers the finale |
 
 **Impacts.** A warhead reaching its target point detonates (red, radius 48, harmless to other enemies). On a city: a shield absorbs it if one is up, otherwise the city is **destroyed**. On a battery: offline for the wave. On an already-destroyed target: crater only.
 
 ## 7. Waves & run structure
 
-- **Run = 10 waves.** Flow per wave: `WAVE_INTRO (1.5 s) → COMBAT → WAVE_CLEAR → TALLY → DRAFT` (waves 1–9) → next wave. Wave 10 ends in **VICTORY**.
+- **Run = 15 waves** (D020). Flow per wave: `WAVE_INTRO (1.5 s) → COMBAT → WAVE_CLEAR → TALLY → DRAFT` (waves 1–14) → next wave. Wave 15 ends in **VICTORY**.
+- **Boss slots:** W5 Siege Lancer, W10 Swarm Mothership, W15 Orbital Carrier. On a boss wave the escorts use **60 %** of `B(w)`, and the wave is clear only after the boss dies.
 - **Game over** when all 6 cities are destroyed (batteries alone don't keep you alive).
-- **Threat budget** `B(w) = 8 + 4w` (W1 = 12 … W10 = 48, plus the boss). Costs: ICBM 1, MIRV 3, EMP 2, Stealth 2, Bunker 3. At least 50 % of the budget is ICBMs in waves 2–4.
-- **Pacing:** salvos of 2–5 spawns. The gap between salvos is `3.0 s → 1.4 s` across waves. The last 20 % of the budget lands as one "final push" salvo. A short lull (≥2 s) precedes it.
+- **Threat budget** `B(w) = 8 + 4w` (W1 = 12 … W15 = 68; boss waves use 60 % of it for escorts). Costs: ICBM 1, MIRV 3, EMP 2, Stealth 2, Bunker 3. At least 50 % of the budget is ICBMs in waves 2–4.
+- **Pacing:** salvos of 2–5 spawns. The gap between salvos goes `3.0 s → 1.4 s` linearly from W1 to W15. The last 20 % of the budget lands as one "final push" salvo. A short lull (≥2 s) precedes it.
 - A wave is clear when everything has spawned and no enemies or interceptors remain.
 - **WaveDirector** turns `(run_seed, wave, modifiers)` into a `WaveDef` (spawn list with tick, type, x, target). It's fully deterministic: the same seed gives the same list.
-- **Endless** (unlocked by the first victory): waves 11+ continue `B(w)` and speed scaling, with a boss every 10th wave. Score is the only goal.
+- **Endless** (unlocked by the first victory): waves 16+ continue `B(w)` and speed scaling. Bosses repeat on the same 15-wave pattern (wave mod 15 = 5 → Lancer, 10 → Mothership, 0 → Carrier) with boss HP ×(1 + 0.5·cycle), where cycle = ⌊(wave−1)/15⌋. Score is the only goal.
 - **Daily Strike:** seed = `hash("NEON-" + YYYY-MM-DD UTC)`. Waves *and* draft offers are seeded, so everyone faces the same run. The first completed attempt of the day is "official" and recorded. Later attempts are practice.
 
 ## 8. Scoring & combos
@@ -116,7 +120,7 @@ Speeds are for wave 1 and scale `×(1 + 0.06·(wave−1))`, capped ×1.8 (endles
 
 ## 9. Roguelite upgrade draft
 
-**Rules.** After the tally on waves 1–9, offer **3 distinct cards**. Rarity roll per slot: Common 60 / Uncommon 30 / Rare 10. **Pity:** if the last 3 drafts showed no Rare, slot 3 is Rare. Maxed upgrades are excluded. **Rebuild City** only appears when a city is down; it takes slot 1 with 50 % chance when ≥ 2 cities are down. **1 reroll per run.** In Daily Strike the offers come from the daily seed.
+**Rules.** After the tally on waves 1–14, offer **3 distinct cards**. Rarity roll per slot: Common 60 / Uncommon 30 / Rare 10. **Pity:** if the last 3 drafts showed no Rare, slot 3 is Rare. Maxed upgrades are excluded. **Rebuild City** only appears when a city is down; it takes slot 1 with 50 % chance when ≥ 2 cities are down. **1 reroll per run.** In Daily Strike the offers come from the daily seed.
 
 **Implementation.** `UpgradeDef` (id, name, rarity, max_stacks, tags, text template, params) feeds a single `Modifiers` aggregate that the sim reads. Gameplay code never checks upgrade ids directly.
 
@@ -145,9 +149,9 @@ Synergy tags for card UI hints: `flak`, `plasma`, `rail`, `defense`, `economy`, 
 
 | Effect | Spec |
 |---|---|
-| Screen shake | Trauma model: offset = 26 px · trauma² · noise. Rotation ±1.2°·trauma². Decay 1.6/s. Directional bias toward the impact vector for the first 120 ms. Trauma: city hit +0.55, battery hit +0.35, EMP +0.25, Bunker kill +0.2, boss pod +0.4 |
-| Hit-stop (sim paused, VFX keep animating at 20 %) | City hit 90 ms · Bunker kill 60 ms · boss pod 80 ms · combo ≥ 4: 50 ms |
-| Slow-mo finale | On the boss core kill / last kill of wave 10: sim scale **0.2 for 1.2 s real time**, camera zoom 1.0 → 1.35 toward the kill (ease in-out), chromatic pulse, music duck then swell |
+| Screen shake | Trauma model: offset = 26 px · trauma² · noise. Rotation ±1.2°·trauma². Decay 1.6/s. Directional bias toward the impact vector for the first 120 ms. Trauma: city hit +0.55, battery hit +0.35, EMP +0.25, Bunker kill +0.2, boss pod or Lancer plate +0.4, Lancer beam +0.6, mini-boss kill +0.7 |
+| Hit-stop (sim paused, VFX keep animating at 20 %) | City hit 90 ms · Bunker kill 60 ms · boss pod / Lancer plate 80 ms · mini-boss kill 120 ms · combo ≥ 4: 50 ms |
+| Slow-mo finale | On the Carrier core kill / last kill of wave 15 (the mini-bosses get a mini-boss-kill hit-stop and shake, not the finale): sim scale **0.2 for 1.2 s real time**, camera zoom 1.0 → 1.35 toward the kill (ease in-out), chromatic pulse, music duck then swell |
 | Explosions | One white flash frame, then an additive core gradient, a shockwave ring (shader), 24–40 sparks (CPUParticles2D) and a fading afterglow |
 | Trails | Interceptors: thin bright line, alpha 0.9 → 0 over 0.8 s, tapered. Enemies: wider smoke in enemy colour, slower decay. Stealth: no trail while hidden |
 | Popups | Combo text punches in (scale 1.6 → 1.0 in 120 ms), rises 40 px and fades |
@@ -172,13 +176,14 @@ Synergy tags for card UI hints: `flak`, `plasma`, `rail`, `defense`, `economy`, 
 | rail | #EAFBFF | enemy_icbm | #FF3B5C |
 | enemy_mirv | #FFB020 | enemy_stealth | #9AA4B8 |
 | enemy_bunker | #FF7A1A | enemy_emp | #7CFF6B |
-| boss | #FF2E88 | blast_core | #FFFFFF → #FFE08A → #FF8A3D |
+| boss | #FF2E88 (Carrier) | blast_core | #FFFFFF → #FFE08A → #FF8A3D |
 | hud_text | #E6FBFF | hud_warn | #FF3B5C |
 | rarity_common | #9FB3C8 | rarity_uncommon | #3DF5FF |
 | rarity_rare | #FFB020 | rarity_tradeoff | #FF3B5C |
+| boss_lancer | #FF6F61 | boss_mothership | #B8FF3D |
 
 - **Colour-safe mode:** enemies switch to orange/yellow (#FF9F1C / #FFD166) and the player stays blue/white. Shapes already differ per type.
-- **Silhouettes:** cities are 3-tier skylines with antennas and window grids. Silos are trapezoids with a radar dish and an ammo rack. Enemies: ICBM arrowhead, MIRV tri-cluster, Stealth flat chevron, Bunker thick plated hexagon, EMP diamond with rotor arcs, Carrier a large faceted hull with 3 pods.
+- **Silhouettes:** cities are 3-tier skylines with antennas and window grids. Silos are trapezoids with a radar dish and an ammo rack. Enemies: ICBM arrowhead, MIRV tri-cluster, Stealth flat chevron, Bunker thick plated hexagon, EMP diamond with rotor arcs, Siege Lancer a long faceted lance with layered plates, Swarm Mothership a wide flat hull with an iris bay, Carrier a large faceted hull with 3 pods.
 - **Typography:** `VectorFont` is a stroke font (A–Z, 0–9, `+-×%:./!?`) drawn with neon-tube strokes for the title, score, wave banners and combos. Small UI text uses Godot's built-in default font.
 - **Allowed procedural textures:** `GradientTexture1D/2D`, `NoiseTexture2D` (FastNoiseLite), and `Image` buffers built in code. No files.
 
@@ -205,6 +210,10 @@ Synergy tags for card UI hints: `flak`, `plasma`, `rail`, `defense`, `economy`, 
 | shield_absorb | Glassy ring (FM, high ratio), 500 ms |
 | combo_k | Rising arpeggio step per combo level (k = 2…8) |
 | dry_click | Muted tick, 40 ms |
+| lancer_charge | Rising detuned saw whine over the 6 s charge (pitch tracks charge progress; baked as a loop + riser) |
+| lancer_beam | Thick FM blast with a noise tail, 900 ms |
+| plate_break | Metallic clank + glass shards, 350 ms |
+| bay_open | Pneumatic hiss + low servo sweep, 600 ms |
 | ui_tap / card_pick / reroll | Short tonal blips |
 | wave_start | Alarm sweep, two-tone |
 | wave_clear | Major chord swell, 1.5 s |
@@ -216,14 +225,14 @@ Synergy tags for card UI hints: `flak`, `plasma`, `rail`, `defense`, `economy`, 
 ## 13. UI screens & HUD
 
 - **Title:** vector logo, attract mode (AutoPilot plays a live game behind the logo), buttons **DEPLOY**, **DAILY STRIKE**, **ENDLESS** (locked until the first victory), **RECORDS**, **SETTINGS**. The audio bake progress shows here.
-- **HUD:** score (vector font), WAVE n/10, combo meter, under each silo the ammo pips + reload arc + state (ready / armed / EMP countdown / offline), and a pause button top-right. Nothing interactive in the top-left 120 × 80.
+- **HUD:** score (vector font), WAVE n/15, combo meter, a boss HP bar on boss waves (plates/pods as segments, Lancer charge meter, Mothership bay state), under each silo the ammo pips + reload arc + state (ready / armed / EMP countdown / offline), and a pause button top-right. Nothing interactive in the top-left 120 × 80.
 - **Tally:** animated count-up per line, PERFECT banner.
 - **Draft:** 3 large cards (≥ 300 × 420 logical): rarity frame colour, procedural vector icon per tag, name, effect text with real numbers from the defs, stack pips (II/III), reroll button. A selection animation morphs the card into an icon in the HUD upgrade strip.
 - **Pause:** Resume / Settings / Abandon run.
 - **Game Over / Victory:** score count-up, NEW RECORD flare, command review stats, Retry / Title. Victory unlocks Endless.
 - **Settings:** CRT, phosphor afterglow, screen shake 0–100 %, reduce flashes, colour-safe mode, master / music / SFX volume, show FPS. All persisted.
 - **First run:** 3 tap-through vector panels (fire, batteries, draft).
-- Touch targets ≥ 88 logical px. No hover-only information.
+- Touch targets ≥ 88 logical px and ≥ 44 pt physical (phones scale UI up, §1). No hover-only information.
 
 ## 14. Accessibility & comfort
 
@@ -260,12 +269,12 @@ Atomic write (tmp + rename). Keep the last good copy as `neon_save.bak.json`. A 
 
 | Bot | Reaction | Aim σ | Strategy | Target outcome |
 |---|---|---|---|---|
-| Novice | 0.45 s | 22 px | Nearest threat, AUTO battery | Median game over at wave **3–5** |
-| Veteran | 0.25 s | 10 px | Threat priority by time-to-impact, sensible battery choice | Median wave **7–9**, win rate **10–30 %** |
+| Novice | 0.45 s | 22 px | Nearest threat, AUTO battery | Median game over at wave **4–7** |
+| Veteran | 0.25 s | 10 px | Threat priority by time-to-impact, sensible battery choice | Median wave **10–13**, win rate **10–30 %** |
 | Ace | 0.12 s | 4 px | Lead prediction, battery specialisation, good drafts | Win rate **60–85 %** |
 
-No single wave may cost the Veteran more than 3 cities on average (spike check). Tune WaveDirector and enemy speeds first. Don't nerf upgrades to hit targets.
+No single wave may cost the Veteran more than 3 cities on average (spike check), boss waves included. (Targets rescaled for the 15-wave run, D020.) Tune WaveDirector and enemy speeds first. Don't nerf upgrades to hit targets.
 
 ## 18. Out of scope for v1
 
-Online leaderboards, accounts, IAP, Game Center, localisation, iPhone-specific layout, HDR output, haptics, gamepad (it may be added cheaply later).
+Online leaderboards, accounts, IAP, Game Center, localisation, an iPhone-specific layout (v1 is universal but reuses the same playfield, D019), HDR output, haptics, gamepad (it may be added cheaply later).

@@ -20,10 +20,25 @@
       "Bash(xcodebuild:*)",
       "Bash(xcrun simctl:*)",
       "Bash(netlify status:*)",
-      "mcp__godot"
+      "mcp__godot",
+      "Bash(git push)",
+      "Bash(git push -u origin s1-first-light)",
+      "Bash(git push -u origin s2-threat-matrix)",
+      "Bash(git push -u origin s3-command-doctrine)",
+      "Bash(git push -u origin s4-signal-and-noise)",
+      "Bash(git push -u origin s5-launch)",
+      "Bash(git fetch:*)",
+      "Bash(git checkout -B:*)",
+      "Bash(netlify deploy --dir:*)",
+      "Bash(netlify link:*)"
     ],
     "deny": [
-      "Bash(git push:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git push --force-with-lease:*)",
+      "Bash(git push origin main:*)",
+      "Bash(git push origin HEAD:main:*)",
+      "Bash(git push -u origin main:*)",
       "Bash(netlify deploy --prod:*)",
       "Bash(netlify deploy -p:*)"
     ]
@@ -35,7 +50,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && cat STATE.md 2>/dev/null; python3 tools/milestones.py --brief 2>/dev/null; true"
+            "command": "cd \"$CLAUDE_PROJECT_DIR\"; if [ \"$(uname -s)\" = Linux ] && [ -n \"${DISPLAY:-}\" ] && command -v Xvfb >/dev/null 2>&1 && ! pgrep -x Xvfb >/dev/null 2>&1; then (nohup Xvfb \"$DISPLAY\" -screen 0 2732x2048x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &); fi; cat STATE.md 2>/dev/null; python3 tools/milestones.py --brief 2>/dev/null; true"
           }
         ]
       }

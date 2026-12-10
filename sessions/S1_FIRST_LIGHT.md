@@ -4,10 +4,11 @@ Covers original **M1 + M2**, plus the platform plumbing the original prompt neve
 
 ## Paste into Claude Code (fresh session, auto mode on)
 ```
-/goal Complete Session S1 of NEON INTERCEPT by following sessions/S1_FIRST_LIGHT.md together with CLAUDE.md, STATE.md and MILESTONES.json. The goal is met only when the latest turn contains the raw tool output of these three commands, run in this order after the final commit: (1) `bash tools/verify.sh --session S1`, whose last line starts with `NEON_VERIFY PASS session=S1`; (2) `python3 tools/milestones.py S1`, which prints `S1 6/6 done`; (3) `git status --porcelain`, which prints nothing. A summary or claim without that raw output does not count. Constraints throughout: no hand-edited .tscn files, no image/audio/font/model files or addons added, no git push, no production deploy. If a turn prints `NEON_BLOCKED:` the goal is impossible. Alternatively the goal ends when the Turn Report shows Turn 45/45.
+/goal Complete Session S1 of NEON INTERCEPT by following sessions/S1_FIRST_LIGHT.md together with CLAUDE.md, STATE.md and MILESTONES.json. The goal is met only when the latest turn contains the raw tool output of these four commands, run in this order after the final commit: (1) `bash tools/verify.sh --session S1`, whose last line starts with `NEON_VERIFY PASS session=S1`; (2) `python3 tools/milestones.py S1`, which prints `S1 6/6 done`; (3) `git status --porcelain`, which prints nothing; (4) `git log @{u}..HEAD`, which prints nothing (everything is pushed). A summary or claim without that raw output does not count. Constraints throughout: no hand-edited .tscn files, no image/audio/font/model files or addons added, push green commits only to this session's branch `s1-first-light` (never main, never force), no production deploy. If a turn prints `NEON_BLOCKED:` the goal is impossible. Alternatively the goal ends when the Turn Report shows Turn 45/45.
 ```
 
 ## Before you start (turn 1)
+**Branch:** `git fetch origin && git checkout -B s1-first-light origin/main`, then `git push -u origin s1-first-light` once so `@{u}` exists. Push after every green commit. Runs in a cloud session on the `NeonIntercept` environment (see CLAUDE.md › Hosts).
 Read `CLAUDE.md`, then this file, `STATE.md`, `python3 tools/milestones.py --brief`, and DESIGN §1–§5.
 **Tools needed:** Godot 4.7.x on PATH or in `$GODOT` (with Web export templates), Node ≥ 20, python3, git, and the MCP server **`godot`** (godot-mcp-runtime). List its tools once to confirm.
 The kit's starter files are **untested on a real Godot binary**: project.godot, export_presets.cfg, verify.sh, milestones.py, build_scenes.gd, run_tests.gd, neon_test_case.gd, test_boot.gd, capture.gd, smoke.mjs, main.gd and web_hooks.gd. Getting them green is S1.1. Fix them freely, but keep their contracts: the marker lines `BUILD_SCENES OK`, `TESTS PASS`, `CAPTURE PASS`, `SMOKE PASS` and `NEON_VERIFY …`.
@@ -15,8 +16,8 @@ The kit's starter files are **untested on a real Godot binary**: project.godot, 
 ---
 
 ### S1.1 · Walking skeleton: every S1 gate green on the starter project
-- `git init` if needed. Commit the kit untouched first (`S1.0: kit`).
-- Check the environment: Godot version vs `.godot-version`, Web templates (`web_nothreads_release.zip`), then `(cd tools/web && npm install && npx playwright install chromium)`. If something needs John (installing Godot or templates), print `NEON_BLOCKED:` and stop.
+- The kit is already committed on `main` (`S1.0: kit`, then `S0.1: planning decisions`). Don't re-init.
+- Check the environment: Godot version vs `.godot-version`, Web templates (`web_nothreads_release.zip`), then `(cd tools/web && npm install)`. In the cloud the environment's setup script already installed Godot, the Web templates, netlify-cli and `tools/web/node_modules`, and Chromium is preinstalled for the pinned Playwright: **don't run `npx playwright install`** (on a Mac, do run it). If something still needs Bradner Team (installing Godot or templates), print `NEON_BLOCKED:` and stop.
 - Make `bash tools/verify.sh --session S1` pass G0–G7 on the skeleton: clean import, Main.tscn built and round-tripped, boot test green, policy clean, web export present, smoke reaches READY → PLAYING, and the capture frame isn't blank.
 - Prove the MCP loop once: `run_project` → screenshot → `stop_project`. Note in STATE.md what works.
 - **Accept:** session verify PASS; `build/qa/boot.png` and `build/qa/web/smoke.png` opened and described in STATE.md.
@@ -46,8 +47,8 @@ The kit's starter files are **untested on a real Godot binary**: project.godot, 
 
 ### S1.6 · Ship check
 - WebHooks wired to the real state machine. The smoke test already taps 3 sky points and requires **exactly 3** shots (touch and mouse). Keep that true with real interceptors (AUTO battery), and update `__NEON_SHOTS` from the sim's FIRED events.
-- Netlify: if `netlify status` shows a linked site, `netlify deploy --dir build/web --message "S1 draft"` (**draft only**) and write the draft URL to STATE.md. If not linked, add a non-blocking note for John and continue.
-- iOS preset: bundle id and version filled; Team ID may stay empty (G9 isn't required until S5).
+- Netlify: the site `neon-intercept-ncsp16` exists and `NETLIFY_SITE_ID` is set in the cloud environment. Run `netlify deploy --dir build/web --message "S1 draft"` (**draft only**, never `--prod`) and write the draft URL to STATE.md. If the deploy fails on auth or the site, add a non-blocking note for Bradner Team and continue.
+- iOS preset: bundle id and version filled; Team ID `Q82SM8NY2Y` is already committed (D017). G9 isn't required until S5.
 - README: "Play the latest build" section with the draft URL or local-run instructions.
 - **Accept:** session verify PASS, and the smoke screenshot shows the playfield mid-action.
 
@@ -56,5 +57,5 @@ The kit's starter files are **untested on a real Godot binary**: project.godot, 
 ## Out of scope for S1
 Other enemy types, WaveDirector, scoring beyond base points, upgrades, shaders, audio, menus. Park ideas in STATE.md.
 
-## Human checkpoint after S1 (John)
-Open the draft URL on a desktop **and** on the iPad in Safari. No Netlify yet? Run `python3 -m http.server 8080 -d build/web` and browse to `http://<your-mac-ip>:8080` from the iPad. Check: does a tap fire where your finger is? Can you read the batteries? Is anything janky? Bring notes back here if it doesn't impress.
+## Human checkpoint after S1 (Bradner Team)
+Review the `s1-first-light` branch, merge it to `main`, then open the draft URL on a desktop **and** on the iPad (and an iPhone) in Safari. No Netlify yet? Run `python3 -m http.server 8080 -d build/web` and browse to `http://<your-mac-ip>:8080` from the iPad. Check: does a tap fire where your finger is? Can you read the batteries? Is anything janky? Bring notes back here if it doesn't impress.

@@ -25,6 +25,24 @@ Append new entries at the bottom: `D### · title · date · decision · why · c
 
 **D012 · Battery hit rule · 2026-12-10.** A battery struck by a warhead is offline for the rest of the wave and rebuilt at the next wave. *Why:* classic rule and a clear stake. *Consequence:* tested in S1.3.
 
-**D013 · Human-only actions · 2026-12-10.** Production Netlify deploys, signing, TestFlight uploads and installs are John's. Loops may make **draft** deploys only. *Why:* irreversible or credentialed steps stay with a human.
+**D013 · Human-only actions · 2026-12-10.** Production Netlify deploys, signing, TestFlight uploads and installs are Bradner Team's. Loops may make **draft** deploys only. *Why:* irreversible or credentialed steps stay with a human.
 
 **D014 · Product name · 2026-12-10.** Ship as **Neon Intercept**, subtitle **Arcade Missile Defense**. Bundle id `com.ncstatepack16.neonintercept`. *Why:* "Aegis" is a well-known defence trademark, and "Missile Command" belongs to Atari. *Consequence:* the code prefix is `NEON_`; no Atari terms in store metadata.
+
+**D015 · Loop hosting · 2026-12-10.** Hybrid: S1–S4 run in Claude Code cloud sessions on the `NeonIntercept` environment (Linux; Godot headless, G7 on an Xvfb display at `:99`). S5 runs on the MacBook. *Why:* cloud sessions run unattended and in parallel with the Mac's day job; only G9 (Xcode + iOS simulators) truly needs macOS. *Consequence:* CLAUDE.md › Hosts describes both. The environment's setup script installs Godot, the Web templates, netlify-cli and `tools/web` deps. The Mac must use the same exact 4.7.x patch as the cloud.
+
+**D016 · Push per session branch · 2026-12-10.** Supersedes "never push" (CLAUDE.md › Git, D010). Each session works on its own branch (`s1-first-light`, `s2-threat-matrix`, `s3-command-doctrine`, `s4-signal-and-noise`, `s5-launch`) cut from `origin/main`, and pushes after every green commit. Never push to `main`, never force, never rewrite pushed history. Bradner Team reviews and merges each branch to `main` at the human checkpoint. *Why:* cloud containers are discarded when a session ends, so unpushed commits would be lost. *Consequence:* each `/goal` gains a 4th proof command, `git log @{u}..HEAD`, which must print nothing.
+
+**D017 · Apple Team ID committed · 2026-12-10.** `Q82SM8NY2Y` lives in `export_presets.cfg` (`application/app_store_team_id`). *Why:* a Team ID isn't a secret (it's embedded in every signed app), and committing it removes S5's only human blocker. *Consequence:* `.apple-team-id` is no longer needed. Signing credentials stay human-only.
+
+**D018 · Owner name · 2026-12-10.** The human owner is **Bradner Team** (it replaced "John" in place across the kit, including D013's wording).
+
+**D019 · Universal app · 2026-12-10.** Supersedes iPad-only (DESIGN §1, S5). v1 ships for iPhone **and** iPad with the same fit-and-centre 1440×1080 playfield, landscape-locked on iPhone. Touch targets are ≥ 44 pt physical on every device (phones scale UI up). ENLARGE WINDOW threshold drops from 640×480 to **568×320 points** so iPhone landscape (e.g. 844×390) is playable. The bundle id stays `com.ncstatepack16.neonintercept`. *Why:* more reach for little extra work, since the layout already handles any aspect. *Consequence:* new milestone S5.4 (iPhone sim in G9, phone layout tests); a phone-specific layout stays out of scope.
+
+**D020 · 15-wave run with three bosses · 2026-12-10.** Supersedes D009. The run is 15 waves: **Siege Lancer** mini-boss at W5, **Swarm Mothership** mini-boss at W10, **Orbital Carrier** at W15 (finale). `B(w)=8+4w` continues to 68; boss-wave escorts use 60 % of it. Drafts after W1–14. Endless (waves 16+) repeats the 5/10/15 boss pattern with HP ×(1 + 0.5·cycle). Balance targets rescaled (DESIGN §17). *Why:* a longer arc with set-pieces gives builds time to come online. *Consequence:* new milestone S2.6 (mini-bosses), S2 skills/telemetry moves to S2.7, and new palette tokens and SFX.
+
+**D021 · Netlify site · 2026-12-10.** Site `neon-intercept-ncsp16` (https://neon-intercept-ncsp16.netlify.app) was created in the planning session. Its id is in the cloud environment's `NETLIFY_SITE_ID`. The token is a proxy-injected network secret, never stored in the repo or env vars. Loops make draft deploys only (D013). On the Mac, `netlify link --id <NETLIFY_SITE_ID>` once.
+
+**D022 · Turn caps · 2026-12-10.** S2 50 → 60 (mini-bosses), S5 55 → 62 (iPhone). Caps bound cost; they aren't targets.
+
+**D023 · Frame-rate checks on real GPUs only · 2026-12-10.** The cloud's windowed renderer is Mesa llvmpipe (software GL), so the "≥ 58 fps" capture benchmark can't be measured there. S4.6 enforces the headless sim-step, draw-call and allocation budgets in the cloud and records fps as informational. The fps target is enforced on the Mac in S5.5. No verify gate changes.
