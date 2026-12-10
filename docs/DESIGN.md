@@ -72,6 +72,7 @@ A neon-vector arcade missile-defense game for iPad, iPhone and the browser, in t
 - Radius curve: `r(t) = R·easeOutCubic(t/grow)` during grow, `R` during hold, `R·(1−easeInQuad((t−grow−hold)/fade))` during fade.
 - A **battery hit** by a warhead goes **offline for the rest of the wave** (remaining ammo lost) and is rebuilt at the next wave start (classic rule).
 - **EMP disable** (drone) lasts **6.0 s**. The battery keeps its ammo and is shown with a sparking amber silo and a countdown ring.
+- **Boss-wave resupply** (D027): while a boss is alive, every online battery regains **1 round** (Twin-Rail: 1 salvo) every **4.0 s**, never above its per-wave load. Offline batteries get nothing. Emits `RESUPPLY`.
 
 ## 5. Damage model (exact)
 
@@ -276,6 +277,8 @@ Atomic write (tmp + rename). Keep the last good copy as `neon_save.bak.json`. A 
 | Novice | 0.45 s | 22 px | Nearest threat, AUTO battery | Median game over at wave **4–7** |
 | Veteran | 0.25 s | 10 px | Threat priority by time-to-impact, sensible battery choice | Median wave **10–13**, win rate **10–30 %** |
 | Ace | 0.12 s | 4 px | Lead prediction, battery specialisation, good drafts | Win rate **60–85 %** |
+
+**Battery choice (S2.7):** AUTO = the sim's rule. *Sensible* (Veteran) = AUTO, but Plasma when ≥ 2 other enemies sit inside its cloud, and Twin-Rail instead of Flak for armour. *Specialist* (Ace) = Plasma for bosses and for a target with ≥ 1 other enemy in the cloud, Twin-Rail for armour and Stealth, Flak otherwise. Any choice falls back to AUTO when the wanted battery isn't ready. The Novice ignores Stealth Gliders while they're hidden. Every bot fires at a boss only if it is damageable from the blast's first contact through the end of its growth. Telemetry: `docs/BALANCE.md`.
 
 No single wave may cost the Veteran more than 3 cities on average (spike check), boss waves included. (Targets rescaled for the 15-wave run, D020.) Tune WaveDirector and enemy speeds first. Don't nerf upgrades to hit targets.
 

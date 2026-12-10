@@ -37,6 +37,8 @@ var _commands: Array[FireCommand] = []
 var _events: Array[SimEvent] = []
 var _spawns: Array[SimSpawn] = []
 var _wave_start_tick: int = 0
+## Ticks since the last boss-wave resupply (DESIGN §4).
+var _resupply_ticks: int = 0
 var _next_id: int = 1
 ## Enemies created during the enemy update (MIRV warheads); they join after it, so they don't move
 ## on the tick they appear.
@@ -113,6 +115,7 @@ func start_wave(wave_number: int, plan: Array[SimSpawn]) -> void:
 	wave_perfect = true
 	_family_kills.clear()
 	_family_hit.clear()
+	_resupply_ticks = 0
 	for b: SimBattery in batteries:
 		b.rearm()
 	var e := _emit(SimEvent.Type.WAVE_START)
@@ -287,12 +290,37 @@ func step() -> void:
 	_apply_commands()
 	for b: SimBattery in batteries:
 		b.tick_timers()
+	_resupply()
 	_spawn_due()
 	_advance_interceptors()
 	_advance_enemies()
 	_advance_explosions()
 	_check_wave_clear()
 	tick += 1
+
+
+## Boss waves (DESIGN §4): while a boss lives, every online battery regains one round
+## (Twin-Rail: one salvo) every BOSS_RESUPPLY_SECONDS, up to its per-wave load.
+func _resupply() -> void:
+	if not wave_active or not _boss_alive():
+		_resupply_ticks = 0
+		return
+	_resupply_ticks += 1
+	if _resupply_ticks < roundi(Catalog.BOSS_RESUPPLY_SECONDS / DT):
+		return
+	_resupply_ticks = 0
+	for b: SimBattery in batteries:
+		if not b.offline and b.ammo < b.def.ammo:
+			b.ammo += 1
+			var e := _emit(SimEvent.Type.RESUPPLY)
+			e.battery = b.index
+
+
+func _boss_alive() -> bool:
+	for e: SimEnemy in enemies:
+		if e.def.is_boss() and e.hp > 0:
+			return true
+	return false
 
 
 func _apply_commands() -> void:
@@ -663,7 +691,7 @@ func _take_id() -> int:
 ## Hash over every piece of mutable sim state.
 func state_hash() -> int:
 	var parts: Array = [tick, wave, wave_active, game_over, score, shots_fired, rng.state, _next_id,
-		_commands.size(), _spawns.size(), wave_perfect]
+		_commands.size(), _spawns.size(), wave_perfect, _resupply_ticks]
 	parts.append_array(stats.hash_parts())
 	for b: SimBattery in batteries:
 		parts.append_array([b.ammo, b.cooldown_ticks, b.emp_ticks, b.offline])

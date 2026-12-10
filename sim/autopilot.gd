@@ -14,6 +14,9 @@ const COVER_RADIUS_SHARE := 0.8
 const PRUNE_INTERVAL_TICKS := 600
 ## Bosses rank like a threat this many ticks from impact: anything sooner is shot first.
 const BOSS_RANK_TICKS := 600.0
+## A Plasma shot is worth it when this many other enemies will sit inside its cloud (by skill).
+const CLUSTER_EXTRA_SPECIALIST := 1
+const CLUSTER_EXTRA_SENSIBLE := 2
 
 var skill: BotSkillDef
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -46,6 +49,8 @@ func think(sim: BattleSim) -> Array[FireCommand]:
 		if sim.tick - int(_seen[e.id]) < reaction_ticks:
 			continue
 		if int(_covered.get(e.id, -1)) >= sim.tick or not worth_shooting(sim, e):
+			continue
+		if not skill.tracks_hidden and e is SimGlider and not (e as SimGlider).is_visible():
 			continue
 		var boss := e as SimBoss
 		if boss != null and not _boss_window(sim, boss):
@@ -89,7 +94,8 @@ func rank(e: SimEnemy) -> float:
 	return e.ticks_to_impact(BattleSim.DT)
 
 
-## True when a shot fired now would land while the boss can be damaged.
+## True when a shot fired now would land while the boss can be damaged: from first contact (the
+## blast touches an immune hull at once and spends its hit) to the end of the blast's growth.
 func _boss_window(sim: BattleSim, boss: SimBoss) -> bool:
 	var battery := pick_battery(sim, boss)
 	if battery < 0:
@@ -97,11 +103,50 @@ func _boss_window(sim: BattleSim, boss: SimBoss) -> bool:
 	var def := sim.batteries[battery].def
 	var at := boss.pos + boss.aim_offset()
 	var flight := roundi(sim.batteries[battery].launch_point().distance_to(at) / def.speed / BattleSim.DT)
-	return boss.damageable_in(flight + roundi(def.grow * 0.5 / BattleSim.DT))
+	return boss.damageable_in(flight) and boss.damageable_in(flight + roundi(def.grow / BattleSim.DT))
 
 
 func pick_battery(sim: BattleSim, e: SimEnemy) -> int:
-	return sim.auto_battery(e.pos)
+	var auto := sim.auto_battery(e.pos)
+	if auto < 0 or skill.battery_choice == BotSkillDef.BatteryChoice.AUTO:
+		return auto
+	var want := preferred_kind(sim, e)
+	if want < 0:
+		return auto
+	for b: SimBattery in sim.batteries:
+		if b.def.kind == want and b.is_ready():
+			return b.index
+	return auto
+
+
+## The weapon kind this skill wants for `e`, or -1 for "whatever AUTO picks".
+func preferred_kind(sim: BattleSim, e: SimEnemy) -> int:
+	var armoured := e.hp > 1 and not e.def.is_boss()
+	if skill.battery_choice == BotSkillDef.BatteryChoice.SENSIBLE:
+		if cluster_size(sim, e) >= CLUSTER_EXTRA_SENSIBLE:
+			return WeaponDef.Kind.PLASMA
+		if armoured and sim.auto_battery(e.pos) >= 0 \
+				and sim.batteries[sim.auto_battery(e.pos)].def.kind == WeaponDef.Kind.FLAK:
+			return WeaponDef.Kind.RAIL
+		return -1
+	if e.def.is_boss() or cluster_size(sim, e) >= CLUSTER_EXTRA_SPECIALIST:
+		return WeaponDef.Kind.PLASMA
+	if armoured or e.def.kind == EnemyDef.Kind.STEALTH:
+		return WeaponDef.Kind.RAIL
+	return WeaponDef.Kind.FLAK
+
+
+## How many other enemies sit within a Plasma cloud's reach of `e` right now.
+func cluster_size(sim: BattleSim, e: SimEnemy) -> int:
+	var reach := 0.0
+	for b: SimBattery in sim.batteries:
+		if b.def.kind == WeaponDef.Kind.PLASMA:
+			reach = b.def.blast_radius * COVER_RADIUS_SHARE
+	var n := 0
+	for o: SimEnemy in sim.enemies:
+		if o != e and not o.def.is_boss() and o.pos.distance_to(e.pos) <= reach + o.radius:
+			n += 1
+	return n
 
 
 ## Where to aim so the blast meets `e`: iterate flight time ↔ predicted position.

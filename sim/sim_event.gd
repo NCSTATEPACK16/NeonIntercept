@@ -41,6 +41,8 @@ enum Type {
 	## Swarm Mothership bay opened (it launches now) / closed.
 	BAY_OPEN,
 	BAY_CLOSE,
+	## Boss-wave resupply: battery regained one round.
+	RESUPPLY,
 }
 
 var type: Type = Type.FIRED

@@ -24,6 +24,8 @@ const SILO_TAP_TOP_Y := 900.0
 
 # ---------------------------------------------------------------- batteries (DESIGN §4)
 const EMP_DISABLE_SECONDS := 6.0
+## Boss waves: every online battery regains one round this often while the boss lives.
+const BOSS_RESUPPLY_SECONDS := 4.0
 const RAIL_LAUNCH_ANGLE_DEG := 14.0
 const RAIL_CTRL_OFFSET := 0.18
 
@@ -260,6 +262,7 @@ static func bot_skill(id: StringName) -> BotSkillDef:
 			d.lead_factor = 0.75
 			d.priority = BotSkillDef.Priority.NEAREST
 			d.battery_choice = BotSkillDef.BatteryChoice.AUTO
+			d.tracks_hidden = false
 		&"ace":
 			d.reaction = 0.12
 			d.aim_sigma = 4.0
@@ -272,7 +275,7 @@ static func bot_skill(id: StringName) -> BotSkillDef:
 			d.aim_sigma = 10.0
 			d.lead_factor = 1.0
 			d.priority = BotSkillDef.Priority.TIME_TO_IMPACT
-			d.battery_choice = BotSkillDef.BatteryChoice.AUTO
+			d.battery_choice = BotSkillDef.BatteryChoice.SENSIBLE
 	return d
 
 

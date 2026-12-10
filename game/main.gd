@@ -11,6 +11,10 @@ const TOUCH_MOUSE_GUARD_MS := 600
 const DEFAULT_SEED := 1983
 const QA_SEED := 77
 const QA_ENGAGE_Y := 300.0
+## Chaos frame: wave 12; the bot holds fire while the salvos stack up, then engages until the freeze.
+const QA_CHAOS_WAVE := 12
+const QA_CHAOS_HOLD_SECONDS := 12.0
+const QA_CHAOS_SECONDS := 12.6
 
 @onready var run: RunController = %RunController
 @onready var camera: Camera2D = %Camera
@@ -123,7 +127,7 @@ func _tap(screen_position: Vector2) -> void:
 # ---------------------------------------------------------------- visual QA (tests/qa/capture.gd)
 
 func qa_scenarios() -> PackedStringArray:
-	return PackedStringArray(["midwave", "bestiary", "scoring"])
+	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
@@ -134,6 +138,9 @@ func qa_prepare(scenario: String) -> void:
 		return
 	if scenario == "scoring":
 		_qa_scoring()
+		return
+	if scenario == "chaos":
+		_qa_chaos()
 		return
 	if scenario != "midwave":
 		return
@@ -222,6 +229,24 @@ func _qa_bestiary() -> void:
 	run.advance_ticks(1)
 	s.drain_events()
 	run.auto_step = false
+
+
+## Mid-wave 12: the director's real late-game mix. The veteran bot holds fire while the salvos
+## stack up, then engages, so the freeze has a crowded sky with blasts in it: every threat must
+## stay readable in a crowd.
+func _qa_chaos() -> void:
+	run.auto_step = false
+	run.start_run(QA_SEED, [] as Array[SimSpawn], QA_CHAOS_WAVE)
+	run.set_paused(false)
+	fx.clear()
+	var bot := AutoPilot.new(QA_SEED, Catalog.bot_skill(&"veteran"))
+	var intro := roundi(Catalog.WAVE_INTRO_SECONDS / BattleSim.DT)
+	var hold := intro + roundi(QA_CHAOS_HOLD_SECONDS / BattleSim.DT)
+	for t: int in intro + roundi(QA_CHAOS_SECONDS / BattleSim.DT):
+		if t >= hold:
+			for c: FireCommand in bot.think(run.sim):
+				run.sim.queue_command(c)
+		run.advance_ticks(1)
 
 
 func _qa_place(s: BattleSim, def: EnemyDef, at: Vector2, kind: SimEnemy.TargetKind, index: int, aux: float,
