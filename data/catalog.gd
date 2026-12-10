@@ -67,6 +67,8 @@ const MIRV_SPLIT_Y := 486.0
 const MIRV_SPLIT_JITTER := 43.0
 const MIRV_CHILDREN := 3
 const MIRV_CHILD_SPEED_MULT := 1.25
+## Warhead headings out of a split differ pairwise by more than this (DESIGN §6 "diverging").
+const MIRV_MIN_DIVERGENCE_DEG := 6.0
 const DRONE_BAND_TOP := 130.0
 const DRONE_BAND_BOTTOM := 325.0
 const DRONE_ZIGZAG_AMPLITUDE := 40.0

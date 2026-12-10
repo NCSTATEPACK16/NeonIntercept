@@ -19,6 +19,7 @@ var shots_fired: int = 0
 
 var weapons: Array[WeaponDef] = []
 var icbm_def: EnemyDef
+var mirv_child_def: EnemyDef
 var batteries: Array[SimBattery] = []
 var cities: Array[SimCity] = []
 var enemies: Array[SimEnemy] = []
@@ -30,6 +31,9 @@ var _events: Array[SimEvent] = []
 var _spawns: Array[SimSpawn] = []
 var _wave_start_tick: int = 0
 var _next_id: int = 1
+## Enemies created during the enemy update (MIRV warheads); they join after it, so they don't move
+## on the tick they appear.
+var _pending_enemies: Array[SimEnemy] = []
 
 
 func _init(seed_value: int = 1) -> void:
@@ -37,6 +41,7 @@ func _init(seed_value: int = 1) -> void:
 	rng.seed = seed_value
 	weapons = Catalog.weapons()
 	icbm_def = Catalog.icbm()
+	mirv_child_def = Catalog.mirv_child()
 	for i: int in weapons.size():
 		batteries.append(SimBattery.new(i, weapons[i]))
 	for i: int in Catalog.CITY_XS.size():
@@ -111,22 +116,45 @@ func spawns_remaining() -> int:
 
 
 func spawn_enemy(def: EnemyDef, x: float, kind: SimEnemy.TargetKind, target_index: int, aux: float = 0.0) -> SimEnemy:
-	var enemy := SimEnemy.new(_take_id(), def, Vector2(x, Catalog.SPAWN_Y), Catalog.enemy_speed_scale(wave))
-	enemy.aux = aux
 	if target_index < 0:
 		# Placeholder until the EMP Drone's own behaviour (S2.3): head for the nearest battery.
 		kind = SimEnemy.TargetKind.BATTERY
 		target_index = 0 if x < Catalog.FIELD_SIZE.x * 0.5 else batteries.size() - 1
+	var enemy := spawn_enemy_at(def, Vector2(x, Catalog.SPAWN_Y), kind, target_index, aux)
+	enemies.append(enemy)
+	return enemy
+
+
+## Creates an enemy at `start` aimed at a target, emits ENEMY_SPAWNED, and returns it. The caller
+## adds it to `enemies` (or `_pending_enemies` during the enemy update).
+func spawn_enemy_at(def: EnemyDef, start: Vector2, kind: SimEnemy.TargetKind, target_index: int,
+		aux: float = 0.0) -> SimEnemy:
+	var enemy := _make_enemy(def, start)
+	enemy.aux = aux
 	enemy.target_kind = kind
 	enemy.target_index = target_index
-	if kind == SimEnemy.TargetKind.CITY:
-		enemy.target_point = cities[target_index].target_point()
-	else:
-		enemy.target_point = batteries[target_index].launch_point()
-	enemies.append(enemy)
+	enemy.target_point = target_point_of(kind, target_index)
+	enemy.setup()
 	var e := _emit(SimEvent.Type.ENEMY_SPAWNED, enemy.pos)
 	e.enemy_id = enemy.id
+	e.value = def.kind
 	return enemy
+
+
+func _make_enemy(def: EnemyDef, start: Vector2) -> SimEnemy:
+	var scale := Catalog.enemy_speed_scale(wave)
+	match def.kind:
+		EnemyDef.Kind.MIRV:
+			return SimMirv.new(_take_id(), def, start, scale)
+		EnemyDef.Kind.BUNKER:
+			return SimBunker.new(_take_id(), def, start, scale)
+	return SimEnemy.new(_take_id(), def, start, scale)
+
+
+func target_point_of(kind: SimEnemy.TargetKind, index: int) -> Vector2:
+	if kind == SimEnemy.TargetKind.CITY:
+		return cities[index].target_point()
+	return batteries[index].launch_point()
 
 
 # ---------------------------------------------------------------- queries
@@ -310,12 +338,66 @@ func _advance_enemies() -> void:
 	var i := 0
 	while i < enemies.size():
 		var enemy := enemies[i]
-		if enemy.advance(DT):
-			enemies.remove_at(i)
-			enemy.alive = false
-			_impact(enemy)
-		else:
+		var result := enemy.update(self, DT)
+		if result == SimEnemy.Step.FLYING:
 			i += 1
+			continue
+		enemies.remove_at(i)
+		enemy.alive = false
+		match result:
+			SimEnemy.Step.IMPACT:
+				_impact(enemy)
+			SimEnemy.Step.SPLIT:
+				_split(enemy)
+			SimEnemy.Step.GONE:
+				var gone := _emit(SimEvent.Type.ENEMY_EXITED, enemy.pos)
+				gone.enemy_id = enemy.id
+	if not _pending_enemies.is_empty():
+		enemies.append_array(_pending_enemies)
+		_pending_enemies.clear()
+
+
+## MIRV split (DESIGN §6): 3 warheads from the split point to 3 distinct targets whose headings
+## differ pairwise by more than MIRV_MIN_DIVERGENCE_DEG.
+func _split(parent: SimEnemy) -> void:
+	var picks := mirv_targets(parent.pos)
+	for t: Vector2i in picks:
+		var child := spawn_enemy_at(mirv_child_def, parent.pos, t.x as SimEnemy.TargetKind, t.y)
+		_pending_enemies.append(child)
+	var e := _emit(SimEvent.Type.MIRV_SPLIT, parent.pos)
+	e.enemy_id = parent.id
+	e.value = picks.size()
+
+
+## Up to MIRV_CHILDREN distinct targets (x = TargetKind, y = index) in seeded random order, each
+## heading at least MIRV_MIN_DIVERGENCE_DEG away from the ones already chosen.
+func mirv_targets(from: Vector2) -> Array[Vector2i]:
+	var all: Array[Vector2i] = []
+	for c: SimCity in cities:
+		all.append(Vector2i(SimEnemy.TargetKind.CITY, c.index))
+	for b: SimBattery in batteries:
+		all.append(Vector2i(SimEnemy.TargetKind.BATTERY, b.index))
+	for k: int in range(all.size() - 1, 0, -1):
+		var j := rng.randi_range(0, k)
+		var tmp := all[k]
+		all[k] = all[j]
+		all[j] = tmp
+	var picks: Array[Vector2i] = []
+	var headings: Array[float] = []
+	var min_gap := deg_to_rad(Catalog.MIRV_MIN_DIVERGENCE_DEG)
+	for t: Vector2i in all:
+		var ang := (target_point_of(t.x as SimEnemy.TargetKind, t.y) - from).angle()
+		var ok := true
+		for h: float in headings:
+			if absf(angle_difference(h, ang)) <= min_gap:
+				ok = false
+				break
+		if ok:
+			picks.append(t)
+			headings.append(ang)
+			if picks.size() == Catalog.MIRV_CHILDREN:
+				break
+	return picks
 
 
 func _impact(enemy: SimEnemy) -> void:
@@ -405,7 +487,8 @@ func state_hash() -> int:
 	for c: SimCity in cities:
 		parts.append_array([c.alive, c.skyline_seed])
 	for e: SimEnemy in enemies:
-		parts.append_array([e.id, e.hp, e.pos, e.speed, e.target_kind, e.target_index, e.aux])
+		parts.append_array([e.id, e.hp, e.pos, e.speed, e.target_kind, e.target_index, e.aux, e.age_ticks])
+		parts.append_array(e.hash_parts())
 	for it: SimInterceptor in interceptors:
 		parts.append_array([it.id, it.family_id, it.battery, it.pos, it.target, it.elapsed_ticks, it.flight_ticks])
 	for x: SimExplosion in explosions:

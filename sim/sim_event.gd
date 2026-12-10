@@ -16,6 +16,10 @@ enum Type {
 	WAVE_START,
 	WAVE_CLEAR,
 	GAME_OVER,
+	## A MIRV split: pos = split point, enemy_id = the parent, value = warheads released.
+	MIRV_SPLIT,
+	## An enemy left the field without effect (e.g. an EMP Drone with no target).
+	ENEMY_EXITED,
 }
 
 var type: Type = Type.FIRED

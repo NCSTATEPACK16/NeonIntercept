@@ -123,14 +123,18 @@ func _tap(screen_position: Vector2) -> void:
 # ---------------------------------------------------------------- visual QA (tests/qa/capture.gd)
 
 func qa_scenarios() -> PackedStringArray:
-	return PackedStringArray(["midwave"])
+	return PackedStringArray(["midwave", "bestiary"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
 ## a Plasma cloud, a destroyed city and the Rail silo armed.
 func qa_prepare(scenario: String) -> void:
+	if scenario == "bestiary":
+		_qa_bestiary()
+		return
 	if scenario != "midwave":
 		return
+	run.auto_step = true
 	run.start_run(QA_SEED)
 	run.set_paused(false)
 	fx.clear()
@@ -152,3 +156,40 @@ func qa_prepare(scenario: String) -> void:
 		run.advance_ticks(1)
 	s.cities[4].alive = false
 	run.arm(2)
+
+
+## Every threat on screen at once, frozen mid-flight with trails, for silhouette/colour review.
+func _qa_bestiary() -> void:
+	var hold: Array[SimSpawn] = [SimSpawn.new(1_000_000, Catalog.icbm(), 720.0, SimEnemy.TargetKind.CITY, 0)]
+	run.start_run(QA_SEED, hold)
+	run.set_paused(false)
+	fx.clear()
+	var s := run.sim
+	s.wave = 6
+	_qa_place(s, Catalog.icbm(), Vector2(170.0, 520.0), SimEnemy.TargetKind.CITY, 1, 0.0)
+	_qa_place(s, Catalog.mirv(), Vector2(430.0, 300.0), SimEnemy.TargetKind.CITY, 3, 486.0)
+	for city: int in [0, 2, 4]:
+		_qa_place(s, Catalog.mirv_child(), Vector2(760.0, 560.0), SimEnemy.TargetKind.CITY, city, 0.0, 120.0)
+	_qa_place(s, Catalog.bunker(), Vector2(1080.0, 420.0), SimEnemy.TargetKind.BATTERY, 2, 0.0)
+	var cracked := _qa_place(s, Catalog.bunker(), Vector2(1260.0, 640.0), SimEnemy.TargetKind.CITY, 5, 1.0)
+	cracked.hp = 1
+	fx.on_events(s.drain_events())
+	var split := SimEvent.new(SimEvent.Type.MIRV_SPLIT, s.tick)
+	split.pos = Vector2(760.0, 560.0)
+	fx.on_events([split] as Array[SimEvent])
+	run.advance_ticks(1)
+	run.auto_step = false
+	run.state_ticks = roundi(Hud.INTRO_SECONDS / BattleSim.DT) + 1
+
+
+func _qa_place(s: BattleSim, def: EnemyDef, at: Vector2, kind: SimEnemy.TargetKind, index: int, aux: float,
+		trail: float = 320.0) -> SimEnemy:
+	var e := s.spawn_enemy(def, at.x, kind, index, aux)
+	var dir := (e.target_point - at).normalized()
+	e.pos = at
+	e.origin = at - dir * trail
+	e.speed = 0.0
+	var bunker := e as SimBunker
+	if bunker != null:
+		bunker.track = at
+	return e

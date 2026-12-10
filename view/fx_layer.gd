@@ -10,6 +10,8 @@ const SPARK_LEN := 26.0
 const MUZZLE_LIFE := 0.18
 const CITY_FLASH_LIFE := 0.6
 const MAX_PULSES := 96
+const SPLIT_FLASH_LIFE := 0.45
+const HIT_FLASH_LIFE := 0.3
 
 
 class Pulse:
@@ -22,7 +24,7 @@ class Pulse:
 	var spin: float = 0.0
 
 
-enum PulseKind { KILL, MUZZLE, DRY, CITY }
+enum PulseKind { KILL, MUZZLE, DRY, CITY, SPLIT, HIT }
 
 var _pulses: Array[Pulse] = []
 
@@ -45,6 +47,12 @@ func on_events(events: Array[SimEvent]) -> void:
 				if s != null:
 					for b: SimBattery in s.batteries:
 						_add(b.launch_point() + Vector2(0.0, 40.0), PulseKind.DRY, 0.35, Palette.HUD_WARN, 30.0, 0.0)
+			SimEvent.Type.MIRV_SPLIT:
+				_add(e.pos, PulseKind.SPLIT, SPLIT_FLASH_LIFE, Palette.ENEMY_MIRV, 34.0, 0.0)
+			SimEvent.Type.ENEMY_HIT:
+				var hit := s.find_enemy(e.enemy_id) if s != null else null
+				if hit != null:
+					_add(e.pos, PulseKind.HIT, HIT_FLASH_LIFE, Palette.ENEMY_BUNKER, 22.0, float(e.enemy_id))
 			SimEvent.Type.CITY_DESTROYED:
 				_add(e.pos, PulseKind.CITY, CITY_FLASH_LIFE, Palette.HUD_WARN, 90.0, 0.0)
 
@@ -144,6 +152,14 @@ func _draw_pulse(p: Pulse) -> void:
 			draw_circle(p.pos, p.size * (1.0 - k), Color(p.color, 0.8 * (1.0 - k)))
 		PulseKind.DRY:
 			Neon.circle(self, p.pos, p.size * (0.5 + k), Color(p.color, 1.0 - k), 0.6, 24)
+		PulseKind.SPLIT:
+			draw_circle(p.pos, p.size * (1.0 - k) * 0.6, Color(Palette.BLAST_CORE_A, 0.8 * (1.0 - k)))
+			Neon.circle(self, p.pos, p.size * (0.3 + 1.4 * k), Color(p.color, 1.0 - k), 0.7, 32)
+		PulseKind.HIT:
+			Neon.circle(self, p.pos, p.size * (0.4 + 0.8 * k), Color(p.color, 1.0 - k), 0.6, 6)
+			for i: int in 6:
+				var dir := Vector2.from_angle(TAU * float(i) / 6.0 + p.spin)
+				draw_line(p.pos + dir * 10.0 * (1.0 + k), p.pos + dir * 18.0 * (1.0 + k), Color(Palette.BLAST_CORE_B, 1.0 - k), 1.5, true)
 		PulseKind.CITY:
 			draw_circle(p.pos, p.size * (0.4 + k), Color(p.color, 0.35 * (1.0 - k)))
 			Neon.circle(self, p.pos, p.size * (0.4 + 1.2 * k), Color(Palette.BLAST_CORE_C, 1.0 - k))
