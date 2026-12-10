@@ -1,0 +1,403 @@
+class_name BattleSim
+extends RefCounted
+## The whole battle as pure, deterministic logic (DESIGN §4–§5, D005).
+## Fixed 1/60 s step, a sim-owned RNG, a command queue in and an event queue out.
+## Same seed + same commands => identical state_hash().
+## Tick order: commands → battery timers → spawns → interceptors → enemies → explosions → wave check.
+
+const DT := 1.0 / 60.0
+const AUTO := FireCommand.AUTO
+
+var run_seed: int = 0
+var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var tick: int = 0
+var wave: int = 0
+var wave_active: bool = false
+var game_over: bool = false
+var score: int = 0
+var shots_fired: int = 0
+
+var weapons: Array[WeaponDef] = []
+var icbm_def: EnemyDef
+var batteries: Array[SimBattery] = []
+var cities: Array[SimCity] = []
+var enemies: Array[SimEnemy] = []
+var interceptors: Array[SimInterceptor] = []
+var explosions: Array[SimExplosion] = []
+
+var _commands: Array[FireCommand] = []
+var _events: Array[SimEvent] = []
+var _spawns: Array[SimSpawn] = []
+var _wave_start_tick: int = 0
+var _next_id: int = 1
+
+
+func _init(seed_value: int = 1) -> void:
+	run_seed = seed_value
+	rng.seed = seed_value
+	weapons = Catalog.weapons()
+	icbm_def = Catalog.icbm()
+	for i: int in weapons.size():
+		batteries.append(SimBattery.new(i, weapons[i]))
+	for i: int in Catalog.CITY_XS.size():
+		cities.append(SimCity.new(i, Catalog.CITY_XS[i], rng.randi()))
+
+
+# ---------------------------------------------------------------- commands in
+
+func queue_command(command: FireCommand) -> void:
+	var at := _commands.size()
+	while at > 0 and _commands[at - 1].tick > command.tick:
+		at -= 1
+	_commands.insert(at, command)
+
+
+## Queues a shot for the current tick. battery is 0..2 (armed) or AUTO.
+func fire(target: Vector2, battery: int = AUTO) -> void:
+	queue_command(FireCommand.new(tick, battery, target))
+
+
+func pending_commands() -> int:
+	return _commands.size()
+
+
+# ---------------------------------------------------------------- events out
+
+func drain_events() -> Array[SimEvent]:
+	var out := _events
+	_events = []
+	return out
+
+
+func peek_events() -> Array[SimEvent]:
+	return _events
+
+
+func _emit(type: SimEvent.Type, at: Vector2 = Vector2.ZERO) -> SimEvent:
+	var e := SimEvent.new(type, tick)
+	e.pos = at
+	_events.append(e)
+	return e
+
+
+# ---------------------------------------------------------------- waves
+
+## Starts a wave with an explicit spawn plan (ticks relative to now). Batteries are rebuilt and
+## reloaded (DESIGN §4: offline lasts the rest of the wave).
+func start_wave(wave_number: int, plan: Array[SimSpawn]) -> void:
+	wave = wave_number
+	wave_active = true
+	_wave_start_tick = tick
+	_spawns = plan.duplicate()
+	_spawns.sort_custom(func(a: SimSpawn, b: SimSpawn) -> bool: return a.tick < b.tick)
+	for b: SimBattery in batteries:
+		b.rearm()
+	var e := _emit(SimEvent.Type.WAVE_START)
+	e.value = wave_number
+
+
+## Starts a wave using the S1 basic spawner (Standard ICBMs only).
+func start_basic_wave(wave_number: int) -> void:
+	start_wave(wave_number, BasicSpawner.build(rng, wave_number, icbm_def, DT))
+
+
+func spawns_remaining() -> int:
+	return _spawns.size()
+
+
+func spawn_enemy(def: EnemyDef, x: float, kind: SimEnemy.TargetKind, target_index: int) -> SimEnemy:
+	var enemy := SimEnemy.new(_take_id(), def, Vector2(x, Catalog.SPAWN_Y), Catalog.enemy_speed_scale(wave))
+	enemy.target_kind = kind
+	enemy.target_index = target_index
+	if kind == SimEnemy.TargetKind.CITY:
+		enemy.target_point = cities[target_index].target_point()
+	else:
+		enemy.target_point = batteries[target_index].launch_point()
+	enemies.append(enemy)
+	var e := _emit(SimEvent.Type.ENEMY_SPAWNED, enemy.pos)
+	e.enemy_id = enemy.id
+	return enemy
+
+
+# ---------------------------------------------------------------- queries
+
+func cities_alive() -> int:
+	var n := 0
+	for c: SimCity in cities:
+		if c.alive:
+			n += 1
+	return n
+
+
+func find_enemy(enemy_id: int) -> SimEnemy:
+	for e: SimEnemy in enemies:
+		if e.id == enemy_id:
+			return e
+	return null
+
+
+## AUTO rule (DESIGN §2): nearest ready battery by |dx|, tie → more ammo, tie → lower index.
+## Returns -1 when no battery is ready.
+func auto_battery(target: Vector2) -> int:
+	var best := -1
+	for b: SimBattery in batteries:
+		if not b.is_ready():
+			continue
+		if best < 0:
+			best = b.index
+			continue
+		var cur := batteries[best]
+		var d_new := absf(b.x() - target.x)
+		var d_cur := absf(cur.x() - target.x)
+		if d_new < d_cur or (is_equal_approx(d_new, d_cur) and b.ammo > cur.ammo):
+			best = b.index
+	return best
+
+
+## The battery a shot would use: the armed one when ready, otherwise AUTO.
+func choose_battery(target: Vector2, armed: int = AUTO) -> int:
+	if armed >= 0 and armed < batteries.size() and batteries[armed].is_ready():
+		return armed
+	return auto_battery(target)
+
+
+func cooldown_ticks_for(battery: int) -> int:
+	return roundi(batteries[battery].def.cooldown / DT)
+
+
+func apply_emp(battery: int) -> void:
+	batteries[battery].emp_ticks = roundi(Catalog.EMP_DISABLE_SECONDS / DT)
+	var e := _emit(SimEvent.Type.BATTERY_EMP, batteries[battery].launch_point())
+	e.battery = battery
+
+
+func set_battery_offline(battery: int) -> void:
+	var b := batteries[battery]
+	if b.offline:
+		return
+	b.offline = true
+	b.ammo = 0
+	var e := _emit(SimEvent.Type.BATTERY_OFFLINE, b.launch_point())
+	e.battery = battery
+
+
+# ---------------------------------------------------------------- stepping
+
+func run_ticks(count: int) -> void:
+	for _i: int in count:
+		step()
+
+
+func step() -> void:
+	_apply_commands()
+	for b: SimBattery in batteries:
+		b.tick_timers()
+	_spawn_due()
+	_advance_interceptors()
+	_advance_enemies()
+	_advance_explosions()
+	_check_wave_clear()
+	tick += 1
+
+
+func _apply_commands() -> void:
+	while not _commands.is_empty() and _commands[0].tick <= tick:
+		var command: FireCommand = _commands.pop_front()
+		if not game_over:
+			_fire(command)
+
+
+func _fire(command: FireCommand) -> void:
+	var target := Vector2(clampf(command.target.x, 0.0, Catalog.FIELD_SIZE.x),
+		clampf(command.target.y, 0.0, Catalog.AIM_FLOOR_Y))
+	var index := choose_battery(target, command.battery)
+	if index < 0:
+		var dry := _emit(SimEvent.Type.DRY_FIRE, target)
+		dry.battery = command.battery
+		return
+	var b := batteries[index]
+	b.ammo -= 1
+	b.cooldown_ticks = cooldown_ticks_for(index)
+	shots_fired += 1
+	var family := _take_id()
+	var start := b.launch_point()
+	var distance := start.distance_to(target)
+	var flight := maxi(1, roundi(distance / b.def.speed / DT))
+	if b.def.warheads <= 1:
+		interceptors.append(_make_interceptor(family, index, start, target, flight, false, Vector2.ZERO))
+	else:
+		var chord := target - start
+		var along := chord * (b.def.rail_ctrl_offset / tan(deg_to_rad(b.def.rail_launch_angle_deg)))
+		var perp := chord.orthogonal() * b.def.rail_ctrl_offset
+		for side: float in [1.0, -1.0]:
+			interceptors.append(_make_interceptor(family, index, start, target, flight, true, start + along + perp * side))
+	var e := _emit(SimEvent.Type.FIRED, target)
+	e.battery = index
+	e.family_id = family
+	e.value = b.def.warheads
+	e.flag = command.battery >= 0 and command.battery != index
+
+
+func _make_interceptor(family: int, battery: int, start: Vector2, target: Vector2, flight: int,
+		curved: bool, control: Vector2) -> SimInterceptor:
+	var it := SimInterceptor.new()
+	it.id = _take_id()
+	it.family_id = family
+	it.battery = battery
+	it.start = start
+	it.pos = start
+	it.target = target
+	it.flight_ticks = flight
+	it.curved = curved
+	it.control = control
+	return it
+
+
+func _spawn_due() -> void:
+	while not _spawns.is_empty() and _wave_start_tick + _spawns[0].tick <= tick:
+		var s: SimSpawn = _spawns.pop_front()
+		spawn_enemy(s.def, s.x, s.target_kind, s.target_index)
+
+
+func _advance_interceptors() -> void:
+	var i := 0
+	while i < interceptors.size():
+		var it := interceptors[i]
+		if it.advance():
+			interceptors.remove_at(i)
+			var b := batteries[it.battery]
+			add_explosion(it.target, b.def.blast_radius, b.def.grow, b.def.hold, b.def.fade, b.def.damage,
+				it.family_id, it.battery, b.def.kill_score_mult)
+		else:
+			i += 1
+
+
+## Creates an explosion instance now. Public so tests and later systems (arcs, bomblets) share it.
+func add_explosion(at: Vector2, radius: float, grow: float, hold: float, fade: float, damage: int,
+		family: int, owner: int, score_mult: float, harmful: bool = true) -> SimExplosion:
+	var x := SimExplosion.new()
+	x.id = _take_id()
+	x.family_id = family if family > 0 else x.id
+	x.owner_battery = owner
+	x.pos = at
+	x.max_radius = radius
+	x.grow = grow
+	x.hold = hold
+	x.fade = fade
+	x.damage = damage
+	x.score_mult = score_mult
+	x.harmful = harmful
+	explosions.append(x)
+	var e := _emit(SimEvent.Type.EXPLOSION, at)
+	e.explosion_id = x.id
+	e.family_id = x.family_id
+	e.battery = owner
+	e.flag = harmful
+	return x
+
+
+func _advance_enemies() -> void:
+	var i := 0
+	while i < enemies.size():
+		var enemy := enemies[i]
+		if enemy.advance(DT):
+			enemies.remove_at(i)
+			enemy.alive = false
+			_impact(enemy)
+		else:
+			i += 1
+
+
+func _impact(enemy: SimEnemy) -> void:
+	add_explosion(enemy.target_point, Catalog.IMPACT_RADIUS, Catalog.IMPACT_GROW, Catalog.IMPACT_HOLD,
+		Catalog.IMPACT_FADE, 0, 0, -1, 1.0, false)
+	var e := _emit(SimEvent.Type.IMPACT, enemy.target_point)
+	e.enemy_id = enemy.id
+	if enemy.target_kind == SimEnemy.TargetKind.CITY:
+		var city := cities[enemy.target_index]
+		e.city = city.index
+		if city.alive:
+			city.alive = false
+			var cd := _emit(SimEvent.Type.CITY_DESTROYED, city.target_point())
+			cd.city = city.index
+			if cities_alive() == 0 and not game_over:
+				game_over = true
+				wave_active = false
+				_emit(SimEvent.Type.GAME_OVER)
+	else:
+		e.battery = enemy.target_index
+		set_battery_offline(enemy.target_index)
+
+
+func _advance_explosions() -> void:
+	var i := 0
+	while i < explosions.size():
+		var x := explosions[i]
+		x.advance(DT)
+		if x.harmful:
+			_collide(x)
+		if x.is_finished(DT):
+			explosions.remove_at(i)
+		else:
+			i += 1
+
+
+func _collide(x: SimExplosion) -> void:
+	var i := 0
+	while i < enemies.size():
+		var enemy := enemies[i]
+		if x.hit_set.has(enemy.id) or not x.touches(enemy.pos, enemy.radius):
+			i += 1
+			continue
+		x.hit_set[enemy.id] = true
+		enemy.hp -= x.damage
+		var hit := _emit(SimEvent.Type.ENEMY_HIT, enemy.pos)
+		hit.enemy_id = enemy.id
+		hit.explosion_id = x.id
+		hit.family_id = x.family_id
+		hit.battery = x.owner_battery
+		if enemy.hp <= 0:
+			enemy.alive = false
+			enemies.remove_at(i)
+			var points := roundi(float(enemy.def.points) * x.score_mult)
+			score += points
+			var kill := _emit(SimEvent.Type.ENEMY_DESTROYED, enemy.pos)
+			kill.enemy_id = enemy.id
+			kill.explosion_id = x.id
+			kill.family_id = x.family_id
+			kill.battery = x.owner_battery
+			kill.points = points
+		else:
+			i += 1
+
+
+func _check_wave_clear() -> void:
+	if wave_active and _spawns.is_empty() and enemies.is_empty() and interceptors.is_empty():
+		wave_active = false
+		var e := _emit(SimEvent.Type.WAVE_CLEAR)
+		e.value = wave
+
+
+func _take_id() -> int:
+	var id := _next_id
+	_next_id += 1
+	return id
+
+
+# ---------------------------------------------------------------- determinism
+
+## Hash over every piece of mutable sim state.
+func state_hash() -> int:
+	var parts: Array = [tick, wave, wave_active, game_over, score, shots_fired, rng.state, _next_id,
+		_commands.size(), _spawns.size()]
+	for b: SimBattery in batteries:
+		parts.append_array([b.ammo, b.cooldown_ticks, b.emp_ticks, b.offline])
+	for c: SimCity in cities:
+		parts.append_array([c.alive, c.skyline_seed])
+	for e: SimEnemy in enemies:
+		parts.append_array([e.id, e.hp, e.pos, e.speed, e.target_kind, e.target_index])
+	for it: SimInterceptor in interceptors:
+		parts.append_array([it.id, it.family_id, it.battery, it.pos, it.target, it.elapsed_ticks, it.flight_ticks])
+	for x: SimExplosion in explosions:
+		parts.append_array([x.id, x.family_id, x.pos, x.age_ticks, x.radius_now, x.damage, x.hit_set.keys()])
+	return hash(parts)

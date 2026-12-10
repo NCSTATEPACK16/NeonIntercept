@@ -3,8 +3,8 @@ _Rolling handoff note. Rewrite the sections each turn and keep it under 120 line
 
 ## Now
 - Session: S1 (FIRST LIGHT)
-- Turn: 1
-- Active milestone: S1.2 (S1.1 done)
+- Turn: 2
+- Active milestone: S1.3 (S1.1–S1.2 done)
 - Last verify: NEON_VERIFY PASS session=S1 gates=G0..G7 skipped=none
 - Host: cloud (S1–S4, `NeonIntercept` environment) · Mac (S5)
 - Branch: s1-first-light (pushed, upstream set)
@@ -12,7 +12,8 @@ _Rolling handoff note. Rewrite the sections each turn and keep it under 120 line
 - Machine: Linux x86_64 · Godot 4.7.2.stable.official.ed1daf0bf · node v22.23.5 · Xvfb :99 (llvmpipe)
 
 ## Next
-1. S1.2: BattleSim core (fixed step, RNG, command/event queues, state_hash), entities, data defs + catalog, unit tests.
+1. S1.3: battery behaviour tests (AUTO scenarios, cooldown, empty, EMP/offline, plasma hold timing, rail salvo vs 2-HP).
+- S1.2 built: `sim/` (BattleSim, SimEvent, FireCommand, SimBattery/City/Enemy/Interceptor/Explosion, SimSpawn, BasicSpawner), `data/` (WeaponDef, EnemyDef, Catalog). Rail control point sits 72 % along the chord at 18 % perpendicular, which gives both DESIGN numbers (±14° launch, 18 % offset).
 
 ## Blockers (need Bradner Team)
 - none
