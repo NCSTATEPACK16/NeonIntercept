@@ -14,6 +14,8 @@ const GROUND_Y := 1080.0
 ## Lowest point an interceptor may be aimed at (just above the silos).
 const AIM_FLOOR_Y := 930.0
 const CITY_XS: Array[float] = [300.0, 420.0, 540.0, 900.0, 1020.0, 1140.0]
+## Silo centres: Flak, Plasma, Rail.
+const BATTERY_XS: Array[float] = [140.0, 720.0, 1300.0]
 const CITY_HALF_WIDTH := 46.0
 const SILO_HALF_WIDTH := 44.0
 ## Silo tap target (arms the battery): ≥ 88 logical px wide and tall (DESIGN §1).
@@ -22,6 +24,8 @@ const SILO_TAP_TOP_Y := 900.0
 
 # ---------------------------------------------------------------- batteries (DESIGN §4)
 const EMP_DISABLE_SECONDS := 6.0
+## Boss waves: every online battery regains one round this often while the boss lives.
+const BOSS_RESUPPLY_SECONDS := 4.0
 const RAIL_LAUNCH_ANGLE_DEG := 14.0
 const RAIL_CTRL_OFFSET := 0.18
 
@@ -44,17 +48,105 @@ const RUN_WAVES := 15
 const WAVE_INTRO_SECONDS := 1.5
 const FIRST_SALVO_DELAY := 0.5
 const SALVO_SPREAD_SECONDS := 0.35
-const WAVE_CLEAR_SECONDS := 2.5
+const WAVE_CLEAR_SECONDS := 1.0
+const TALLY_SECONDS := 2.0
+## The draft screen arrives in S3; until then DRAFT shows briefly and auto-continues.
+const DRAFT_PLACEHOLDER_SECONDS := 0.5
 const RETRY_DELAY_SECONDS := 1.0
+## Boss waves spend this share of B(w) on escorts (DESIGN §7).
+const BOSS_ESCORT_SHARE := 0.6
+## Minimum share of the escort budget spent on Standard ICBMs: waves 2–4 (DESIGN §7) / later waves.
+const ICBM_SHARE_EARLY := 0.5
+const ICBM_SHARE_EARLY_LAST_WAVE := 4
+const ICBM_SHARE_LATE := 0.3
+## The last 20 % of the budget lands as one final-push salvo after a lull of at least 2 s.
+const FINAL_PUSH_SHARE := 0.2
+const FINAL_PUSH_LULL_SECONDS := 2.0
+const FINAL_PUSH_SPREAD_SECONDS := 0.25
+## Boss slots on the 15-wave pattern (wave mod 15): 5 Lancer, 10 Mothership, 0 Carrier.
+const BOSS_CYCLE := 15
+const LANCER_SLOT := 5
+const MOTHERSHIP_SLOT := 10
+const CARRIER_SLOT := 0
+
+# ---------------------------------------------------------------- scoring (DESIGN §8)
+const WAVE_MULT_PER_WAVE := 0.1
+const COMBO_CAP := 8
+const TALLY_CITY_POINTS := 100
+const TALLY_AMMO_POINTS := 5
+const TALLY_PERFECT_POINTS := 500
+
+# ---------------------------------------------------------------- enemy specifics (DESIGN §3/§6)
+const MIRV_SPLIT_Y := 486.0
+const MIRV_SPLIT_JITTER := 43.0
+const MIRV_CHILDREN := 3
+const MIRV_CHILD_SPEED_MULT := 1.25
+## Warhead headings out of a split differ pairwise by more than this (DESIGN §6 "diverging").
+const MIRV_MIN_DIVERGENCE_DEG := 6.0
+const DRONE_BAND_TOP := 130.0
+const DRONE_BAND_BOTTOM := 325.0
+const DRONE_ZIGZAG_AMPLITUDE := 40.0
+const DRONE_ZIGZAG_PERIOD := 1.6
+const DRONE_DIVE_SPEED := 260.0
+const DRONE_ALIGN_DX := 24.0
+## Drones enter and leave this far outside the playfield's side edges.
+const DRONE_EDGE_MARGIN := 20.0
+const STEALTH_VISIBLE_SECONDS := 1.4
+const STEALTH_HIDDEN_SECONDS := 1.0
+const STEALTH_SHIMMER_SECONDS := 0.2
+const STEALTH_CTRL_MIN := 0.15
+const STEALTH_CTRL_MAX := 0.30
+const BUNKER_WOBBLE_AMPLITUDE := 6.0
+const BUNKER_WOBBLE_PERIOD := 2.4
+
+# ---------------------------------------------------------------- bosses (DESIGN §6/§7)
+## Bosses enter from above the top edge at this speed until they reach their working line.
+const BOSS_SPAWN_Y := -90.0
+const BOSS_ENTRY_SPEED := 60.0
+## Endless: boss part HP ×(1 + 0.5·cycle), cycle = ⌊(wave − 1) / 15⌋.
+const BOSS_HP_PER_CYCLE := 0.5
+const CARRIER_Y := 90.0
+const CARRIER_HALF_WIDTH := 130.0
+const CARRIER_POD_XS: Array[float] = [-72.0, 0.0, 72.0]
+const CARRIER_POD_Y := 22.0
+const CARRIER_POD_RADIUS := 16.0
+const CARRIER_POD_HP := 2
+const CARRIER_POD_POINTS := 500
+const CARRIER_CORE_RADIUS := 24.0
+const CARRIER_LAUNCH_MIN := 4.0
+const CARRIER_LAUNCH_MAX := 6.0
+const CARRIER_MIRV_CHANCE := 0.5
+const CARRIER_DRONES_PER_LAUNCH := 2
+const LANCER_HOLD_Y := 420.0
+const LANCER_FRONT_HP := 3
+const LANCER_FLANK_HP := 2
+const LANCER_PLATE_POINTS := 300
+const LANCER_PLATE_RADIUS := 15.0
+const LANCER_FRONT_OFFSET := Vector2(0.0, 44.0)
+## The right flank; the left one mirrors it.
+const LANCER_FLANK_OFFSET := Vector2(30.0, -4.0)
+const LANCER_TIP_OFFSET := Vector2(0.0, 66.0)
+const LANCER_CHARGE_SECONDS := 6.0
+const MOTHERSHIP_Y := 140.0
+const MOTHERSHIP_HALF_WIDTH := 160.0
+const MOTHERSHIP_BAY_OFFSET := Vector2(0.0, 18.0)
+const MOTHERSHIP_BAY_CLOSED_SECONDS := 3.4
+const MOTHERSHIP_BAY_OPEN_SECONDS := 1.6
+## Iris open/close animation length (view only).
+const MOTHERSHIP_IRIS_TICKS := 12
+const MOTHERSHIP_DRONES_PER_LAUNCH := 3
+const MOTHERSHIP_GLIDERS_PER_LAUNCH := 2
+## Launched drones drop this far either side of the launcher.
+const LAUNCH_SIDE_OFFSET := 40.0
 
 
 static func weapons() -> Array[WeaponDef]:
 	var out: Array[WeaponDef] = []
-	out.append(_weapon(&"flak", "RAPID FLAK", WeaponDef.Kind.FLAK, 1, 140.0, 14, 0.22, 1500.0, 64.0,
+	out.append(_weapon(&"flak", "RAPID FLAK", WeaponDef.Kind.FLAK, 1, BATTERY_XS[0], 14, 0.22, 1500.0, 64.0,
 		0.25, 0.15, 0.35, 1, 1, 1.0))
-	out.append(_weapon(&"plasma", "PLASMA NOVA", WeaponDef.Kind.PLASMA, 2, 720.0, 6, 1.10, 560.0, 118.0,
+	out.append(_weapon(&"plasma", "PLASMA NOVA", WeaponDef.Kind.PLASMA, 2, BATTERY_XS[1], 6, 1.10, 560.0, 118.0,
 		0.30, 1.40, 0.40, 2, 1, 1.0))
-	var rail := _weapon(&"rail", "TWIN-RAIL", WeaponDef.Kind.RAIL, 3, 1300.0, 8, 0.55, 1150.0, 40.0,
+	var rail := _weapon(&"rail", "TWIN-RAIL", WeaponDef.Kind.RAIL, 3, BATTERY_XS[2], 8, 0.55, 1150.0, 40.0,
 		0.18, 0.10, 0.25, 1, 2, 1.5)
 	rail.rail_launch_angle_deg = RAIL_LAUNCH_ANGLE_DEG
 	rail.rail_ctrl_offset = RAIL_CTRL_OFFSET
@@ -63,21 +155,88 @@ static func weapons() -> Array[WeaponDef]:
 
 
 static func icbm() -> EnemyDef:
-	var d := EnemyDef.new()
-	d.id = &"icbm"
-	d.display_name = "STANDARD ICBM"
-	d.kind = EnemyDef.Kind.ICBM
-	d.hp = 1
-	d.radius = 6.0
-	d.speed = 60.0
-	d.points = 25
-	d.threat_cost = 1
-	d.city_target_chance = 0.7
-	return d
+	return _enemy(&"icbm", "STANDARD ICBM", EnemyDef.Kind.ICBM, 1, 6.0, 60.0, 25, 1, 1, 4.0, 0.7)
+
+
+## "Any" target: uniform over the 6 cities and 3 batteries.
+static func mirv() -> EnemyDef:
+	return _enemy(&"mirv", "MIRV SPLITTER", EnemyDef.Kind.MIRV, 1, 8.0, 52.0, 75, 3, 2, 1.6, 6.0 / 9.0)
+
+
+static func mirv_child() -> EnemyDef:
+	return _enemy(&"mirv_child", "MIRV WARHEAD", EnemyDef.Kind.MIRV_CHILD, 1, 6.0, 52.0 * MIRV_CHILD_SPEED_MULT,
+		25, 0, 0, 0.0, 6.0 / 9.0)
+
+
+static func emp_drone() -> EnemyDef:
+	return _enemy(&"emp_drone", "EMP DRONE", EnemyDef.Kind.EMP_DRONE, 1, 10.0, 120.0, 80, 2, 3, 1.4, 0.0)
+
+
+static func stealth() -> EnemyDef:
+	return _enemy(&"stealth", "STEALTH GLIDER", EnemyDef.Kind.STEALTH, 1, 7.0, 70.0, 60, 2, 4, 1.4, 1.0)
+
+
+static func bunker() -> EnemyDef:
+	return _enemy(&"bunker", "BUNKER BUSTER", EnemyDef.Kind.BUNKER, 2, 11.0, 38.0, 100, 3, 5, 1.2, 0.4)
+
+
+## Every enemy the WaveDirector may buy, in unlock order.
+static func threat_roster() -> Array[EnemyDef]:
+	var out: Array[EnemyDef] = [icbm(), mirv(), emp_drone(), stealth(), bunker()]
+	return out
+
+
+## Orbital Carrier: the stats are the core's (hp 6, 2500 points); pods are in the constants above.
+static func carrier() -> EnemyDef:
+	return _enemy(&"carrier", "ORBITAL CARRIER", EnemyDef.Kind.CARRIER, 6, CARRIER_CORE_RADIUS, 30.0, 2500, 0,
+		CARRIER_SLOT + BOSS_CYCLE, 0.0, 0.0)
+
+
+## Siege Lancer: the stats are the core's (hp 4, radius 22, 1500 points); plates are constants above.
+static func lancer() -> EnemyDef:
+	return _enemy(&"lancer", "SIEGE LANCER", EnemyDef.Kind.LANCER, 4, 22.0, 18.0, 1500, 0, LANCER_SLOT, 0.0, 0.0)
+
+
+## Swarm Mothership: the core is the bay (hp 8, radius 26, 3000 points).
+static func mothership() -> EnemyDef:
+	return _enemy(&"mothership", "SWARM MOTHERSHIP", EnemyDef.Kind.MOTHERSHIP, 8, 26.0, 26.0, 3000, 0,
+		MOTHERSHIP_SLOT, 0.0, 0.0)
+
+
+## The boss for `wave` (W5 Lancer, W10 Mothership, W15 Carrier; endless repeats on wave mod 15).
+static func boss_for_wave(wave: int) -> EnemyDef:
+	match boss_slot(wave):
+		LANCER_SLOT:
+			return lancer()
+		MOTHERSHIP_SLOT:
+			return mothership()
+		CARRIER_SLOT:
+			return carrier()
+	return null
+
+
+static func boss_hp_scale(wave: int) -> float:
+	@warning_ignore("integer_division")
+	var cycle := (maxi(wave, 1) - 1) / BOSS_CYCLE
+	return 1.0 + BOSS_HP_PER_CYCLE * float(cycle)
+
+
+static func boss_slot(wave: int) -> int:
+	return maxi(wave, 1) % BOSS_CYCLE
+
+
+static func is_boss_wave(wave: int) -> bool:
+	var slot := boss_slot(wave)
+	return slot == LANCER_SLOT or slot == MOTHERSHIP_SLOT or slot == CARRIER_SLOT
 
 
 static func enemy_speed_scale(wave: int) -> float:
 	return minf(1.0 + SPEED_SCALE_PER_WAVE * float(maxi(wave, 1) - 1), SPEED_SCALE_CAP)
+
+
+## Score multiplier m = 1 + 0.1·(wave − 1).
+static func wave_multiplier(wave: int) -> float:
+	return 1.0 + WAVE_MULT_PER_WAVE * float(maxi(wave, 1) - 1)
 
 
 static func wave_budget(wave: int) -> int:
@@ -87,6 +246,54 @@ static func wave_budget(wave: int) -> int:
 static func salvo_gap(wave: int) -> float:
 	var t := clampf(float(maxi(wave, 1) - 1) / float(RUN_WAVES - 1), 0.0, 1.0)
 	return lerpf(SALVO_GAP_FIRST, SALVO_GAP_LAST, t)
+
+
+# ---------------------------------------------------------------- AutoPilot (DESIGN §17)
+const BOT_SKILLS: Array[StringName] = [&"novice", &"veteran", &"ace"]
+
+
+static func bot_skill(id: StringName) -> BotSkillDef:
+	var d := BotSkillDef.new()
+	d.id = id
+	match id:
+		&"novice":
+			d.reaction = 0.45
+			d.aim_sigma = 22.0
+			d.lead_factor = 0.75
+			d.priority = BotSkillDef.Priority.NEAREST
+			d.battery_choice = BotSkillDef.BatteryChoice.AUTO
+			d.tracks_hidden = false
+		&"ace":
+			d.reaction = 0.12
+			d.aim_sigma = 4.0
+			d.lead_factor = 1.0
+			d.priority = BotSkillDef.Priority.TIME_TO_IMPACT
+			d.battery_choice = BotSkillDef.BatteryChoice.SPECIALIST
+		_:
+			d.id = &"veteran"
+			d.reaction = 0.25
+			d.aim_sigma = 10.0
+			d.lead_factor = 1.0
+			d.priority = BotSkillDef.Priority.TIME_TO_IMPACT
+			d.battery_choice = BotSkillDef.BatteryChoice.SENSIBLE
+	return d
+
+
+static func _enemy(id: StringName, display_name: String, kind: EnemyDef.Kind, hp: int, radius: float,
+		speed: float, points: int, cost: int, unlock: int, weight: float, city_chance: float) -> EnemyDef:
+	var d := EnemyDef.new()
+	d.id = id
+	d.display_name = display_name
+	d.kind = kind
+	d.hp = hp
+	d.radius = radius
+	d.speed = speed
+	d.points = points
+	d.threat_cost = cost
+	d.unlock_wave = unlock
+	d.mix_weight = weight
+	d.city_target_chance = city_chance
+	return d
 
 
 static func _weapon(id: StringName, display_name: String, kind: WeaponDef.Kind, hotkey: int, silo_x: float,

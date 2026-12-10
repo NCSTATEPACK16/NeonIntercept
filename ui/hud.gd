@@ -11,10 +11,15 @@ const WAVE_SIZE := Vector2(260.0, 44.0)
 const BANNER_SIZE := Vector2(900.0, 96.0)
 const HINT_SIZE := Vector2(900.0, 40.0)
 const BANNER_Y := 0.34
-const INTRO_SECONDS := 1.5
+## Score count-up: closes this share of the gap per second, and at least COUNT_MIN_RATE points/s.
+const COUNT_GAP_RATE := 6.0
+const COUNT_MIN_RATE := 400.0
 
 var run: RunController
 var safe_rect: Rect2 = Rect2(Vector2.ZERO, Catalog.FIELD_SIZE)
+## The score as shown (counts up towards the sim's score).
+var shown_score: float = 0.0
+var _last_sim: BattleSim = null
 
 @onready var score_label: Label = $Score
 @onready var wave_label: Label = $Wave
@@ -58,12 +63,16 @@ func _place(c: Control, at: Vector2, size_px: Vector2) -> void:
 	c.size = size_px
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if run == null or run.sim == null:
 		return
 	var s := run.sim
-	score_label.text = "%07d" % s.score
-	wave_label.text = "WAVE %d / %d" % [s.wave, Catalog.RUN_WAVES]
+	if s != _last_sim:
+		_last_sim = s
+		shown_score = float(s.score)
+	shown_score = count_up(shown_score, float(s.score), delta)
+	score_label.text = "%07d" % roundi(shown_score)
+	wave_label.text = "WAVE %d / %d" % [maxi(run.wave_number, 1), Catalog.RUN_WAVES]
 	var banner := ""
 	var hint := ""
 	var banner_color := Palette.CITY_LINE
@@ -72,18 +81,46 @@ func _process(_delta: float) -> void:
 		hint = "TAP TO RESUME"
 	else:
 		match run.state:
-			RunController.State.PLAYING:
-				if float(run.state_ticks) * BattleSim.DT < INTRO_SECONDS:
-					banner = "WAVE %d" % s.wave
+			RunController.State.WAVE_INTRO:
+				banner = "WAVE %d" % run.wave_number
+				var boss := Catalog.boss_for_wave(run.wave_number)
+				if boss != null:
+					hint = "WARNING  ·  %s" % boss.display_name
+					banner_color = Palette.HUD_WARN
+				else:
 					hint = "DEFEND THE CITIES"
-			RunController.State.WAVE_CLEAR:
-				banner = "WAVE CLEAR"
-				hint = "%d CITIES STANDING" % s.cities_alive()
+			RunController.State.WAVE_CLEAR, RunController.State.TALLY:
+				banner = "PERFECT" if s.last_tally != null and s.last_tally.perfect else "WAVE CLEAR"
+				hint = tally_text(s.last_tally)
+			RunController.State.DRAFT:
+				banner = "REARMING"
+				hint = "WAVE %d INCOMING" % (run.wave_number + 1)
 			RunController.State.GAME_OVER:
 				banner = "GAME OVER"
 				banner_color = Palette.HUD_WARN
 				hint = "SCORE %d  ·  TAP TO RETRY" % s.score
+			RunController.State.VICTORY:
+				banner = "VICTORY"
+				banner_color = Palette.RARITY_RARE
+				hint = "SCORE %d  ·  TAP TO PLAY AGAIN" % s.score
 	banner_label.text = banner
 	hint_label.text = hint
 	banner_label.add_theme_color_override("font_color", banner_color)
 	banner_label.add_theme_color_override("font_outline_color", Color(banner_color, 0.22))
+
+
+static func count_up(shown: float, target: float, delta: float) -> float:
+	if shown >= target:
+		return target
+	var rate := maxf(COUNT_MIN_RATE, (target - shown) * COUNT_GAP_RATE)
+	return minf(target, shown + rate * delta)
+
+
+## "CITIES 6 +720 · AMMO 27 +162 · PERFECT +600"
+static func tally_text(t: WaveTally) -> String:
+	if t == null:
+		return ""
+	var parts := PackedStringArray(["CITIES %d +%d" % [t.cities, t.city_points], "AMMO %d +%d" % [t.ammo, t.ammo_points]])
+	if t.perfect:
+		parts.append("PERFECT +%d" % t.perfect_points)
+	return "  ·  ".join(parts)

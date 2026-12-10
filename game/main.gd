@@ -11,6 +11,10 @@ const TOUCH_MOUSE_GUARD_MS := 600
 const DEFAULT_SEED := 1983
 const QA_SEED := 77
 const QA_ENGAGE_Y := 300.0
+## Chaos frame: wave 12; the bot holds fire while the salvos stack up, then engages until the freeze.
+const QA_CHAOS_WAVE := 12
+const QA_CHAOS_HOLD_SECONDS := 12.0
+const QA_CHAOS_SECONDS := 12.6
 
 @onready var run: RunController = %RunController
 @onready var camera: Camera2D = %Camera
@@ -110,7 +114,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		run.set_auto()
 	elif event.is_action_pressed(&"pause"):
 		run.set_paused(not run.paused)
-	elif event.is_action_pressed(&"restart") and run.state == RunController.State.GAME_OVER:
+	elif event.is_action_pressed(&"restart") and run.is_run_over():
 		run.restart()
 
 
@@ -123,14 +127,24 @@ func _tap(screen_position: Vector2) -> void:
 # ---------------------------------------------------------------- visual QA (tests/qa/capture.gd)
 
 func qa_scenarios() -> PackedStringArray:
-	return PackedStringArray(["midwave"])
+	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
 ## a Plasma cloud, a destroyed city and the Rail silo armed.
 func qa_prepare(scenario: String) -> void:
+	if scenario == "bestiary":
+		_qa_bestiary()
+		return
+	if scenario == "scoring":
+		_qa_scoring()
+		return
+	if scenario == "chaos":
+		_qa_chaos()
+		return
 	if scenario != "midwave":
 		return
+	run.auto_step = true
 	run.start_run(QA_SEED)
 	run.set_paused(false)
 	fx.clear()
@@ -152,3 +166,118 @@ func qa_prepare(scenario: String) -> void:
 		run.advance_ticks(1)
 	s.cities[4].alive = false
 	run.arm(2)
+
+
+## Every threat on screen at once, frozen mid-flight with trails, for silhouette/colour review.
+func _qa_bestiary() -> void:
+	var hold: Array[SimSpawn] = [SimSpawn.new(1_000_000, Catalog.icbm(), 720.0, SimEnemy.TargetKind.CITY, 0)]
+	run.start_run(QA_SEED, hold)
+	run.set_paused(false)
+	fx.clear()
+	var s := run.sim
+	s.wave = 6
+	run.wave_number = 6
+	_qa_place(s, Catalog.icbm(), Vector2(150.0, 600.0), SimEnemy.TargetKind.CITY, 1, 0.0)
+	_qa_place(s, Catalog.mirv(), Vector2(480.0, 400.0), SimEnemy.TargetKind.CITY, 3, 486.0)
+	for city: int in [0, 1, 2]:
+		_qa_place(s, Catalog.mirv_child(), Vector2(330.0, 640.0), SimEnemy.TargetKind.CITY, city, 0.0, 110.0)
+	_qa_place(s, Catalog.bunker(), Vector2(1020.0, 520.0), SimEnemy.TargetKind.BATTERY, 2, 0.0)
+	var cracked := _qa_place(s, Catalog.bunker(), Vector2(1290.0, 700.0), SimEnemy.TargetKind.CITY, 5, 1.0)
+	cracked.hp = 1
+	var glider := _qa_place(s, Catalog.stealth(), Vector2(900.0, 300.0), SimEnemy.TargetKind.CITY, 4, 300.0) as SimGlider
+	glider.u = 0.3
+	glider.pos = glider.point_at(glider.u)
+	var ghost := _qa_place(s, Catalog.stealth(), Vector2(1100.0, 760.0), SimEnemy.TargetKind.CITY, 3, -260.0) as SimGlider
+	ghost.age_ticks = SimGlider.cycle_ticks() - 3
+	ghost.u = 0.7
+	ghost.pos = ghost.point_at(ghost.u)
+	var cruiser := s.spawn_enemy(Catalog.emp_drone(), Catalog.FIELD_SIZE.x + 20.0, SimEnemy.TargetKind.BATTERY, -1, 280.0) as SimDrone
+	cruiser.cruise_x = 1260.0
+	cruiser.pos = Vector2(1260.0, 280.0)
+	cruiser.speed = 0.0
+	var diver := s.spawn_enemy(Catalog.emp_drone(), -20.0, SimEnemy.TargetKind.BATTERY, -1, 220.0) as SimDrone
+	diver.diving = true
+	diver.target_index = 0
+	diver.target_point = s.batteries[0].launch_point()
+	diver.pos = Vector2(142.0, 760.0)
+	diver.dive_speed = 0.0
+	s.apply_emp(0)
+	var carrier := s.spawn_enemy(Catalog.carrier(), 1100.0, SimEnemy.TargetKind.CITY, -1, 1.0) as SimCarrier
+	carrier.pos = Vector2(1100.0, 110.0)
+	carrier.entering = false
+	carrier.speed = 0.0
+	carrier.launch_ticks = 1_000_000
+	carrier.parts[2].hp = 0
+	carrier.parts[0].hp = 1
+	var mother := s.spawn_enemy(Catalog.mothership(), 330.0, SimEnemy.TargetKind.CITY, -1, 1.0) as SimMothership
+	mother.pos = Vector2(330.0, 150.0)
+	mother.entering = false
+	mother.speed = 0.0
+	mother.cycle_tick = SimMothership.closed_ticks() + 30
+	mother.bay_open = true
+	var lancer := s.spawn_enemy(Catalog.lancer(), 700.0, SimEnemy.TargetKind.CITY, -1, 1.0) as SimLancer
+	lancer.pos = Vector2(700.0, 420.0)
+	lancer.holding = true
+	lancer.target_city = 4
+	lancer.charge_ticks = roundi(float(SimLancer.charge_total_ticks()) * 0.6)
+	lancer.parts[SimLancer.FRONT].hp = 0
+	lancer.parts[SimLancer.FLANK_LEFT].hp = 1
+	fx.on_events(s.drain_events())
+	var split := SimEvent.new(SimEvent.Type.MIRV_SPLIT, s.tick)
+	split.pos = Vector2(330.0, 640.0)
+	fx.on_events([split] as Array[SimEvent])
+	run.advance_ticks(1)
+	s.drain_events()
+	run.auto_step = false
+
+
+## Mid-wave 12: the director's real late-game mix. The veteran bot holds fire while the salvos
+## stack up, then engages, so the freeze has a crowded sky with blasts in it: every threat must
+## stay readable in a crowd.
+func _qa_chaos() -> void:
+	run.auto_step = false
+	run.start_run(QA_SEED, [] as Array[SimSpawn], QA_CHAOS_WAVE)
+	run.set_paused(false)
+	fx.clear()
+	var bot := AutoPilot.new(QA_SEED, Catalog.bot_skill(&"veteran"))
+	var intro := roundi(Catalog.WAVE_INTRO_SECONDS / BattleSim.DT)
+	var hold := intro + roundi(QA_CHAOS_HOLD_SECONDS / BattleSim.DT)
+	for t: int in intro + roundi(QA_CHAOS_SECONDS / BattleSim.DT):
+		if t >= hold:
+			for c: FireCommand in bot.think(run.sim):
+				run.sim.queue_command(c)
+		run.advance_ticks(1)
+
+
+func _qa_place(s: BattleSim, def: EnemyDef, at: Vector2, kind: SimEnemy.TargetKind, index: int, aux: float,
+		trail: float = 320.0) -> SimEnemy:
+	var e := s.spawn_enemy(def, at.x, kind, index, aux)
+	var dir := (e.target_point - at).normalized()
+	e.pos = at
+	e.origin = at - dir * trail
+	e.speed = 0.0
+	var bunker := e as SimBunker
+	if bunker != null:
+		bunker.track = at
+	return e
+
+
+## Kill popups and a combo label from one Plasma cloud, with the wave-clear tally banner.
+func _qa_scoring() -> void:
+	var hold: Array[SimSpawn] = [SimSpawn.new(1_000_000, Catalog.icbm(), 720.0, SimEnemy.TargetKind.CITY, 0)]
+	run.auto_step = false
+	run.start_run(QA_SEED, hold)
+	fx.clear()
+	var s := run.sim
+	s.wave = 4
+	run.wave_number = 4
+	for k: int in 4:
+		_qa_place(s, Catalog.icbm(), Vector2(560.0 + 34.0 * float(k), 700.0 + 10.0 * float(k % 2)),
+			SimEnemy.TargetKind.CITY, k, 0.0)
+	_qa_place(s, Catalog.icbm(), Vector2(1050.0, 380.0), SimEnemy.TargetKind.CITY, 5, 0.0)
+	s.add_explosion(Vector2(610.0, 705.0), 118.0, 0.30, 1.40, 0.40, 2, 0, 1, 1.0)
+	s.fire(Vector2(1050.0, 380.0), 2)
+	run.advance_ticks(48)
+	s.tally_wave()
+	run.state = RunController.State.WAVE_CLEAR
+	run.state_ticks = 0

@@ -10,6 +10,22 @@ const SPARK_LEN := 26.0
 const MUZZLE_LIFE := 0.18
 const CITY_FLASH_LIFE := 0.6
 const MAX_PULSES := 96
+const SPLIT_FLASH_LIFE := 0.45
+const HIT_FLASH_LIFE := 0.3
+const POINTS_LIFE := 0.9
+const POINTS_SIZE := 22
+const POINTS_RISE := 34.0
+const COMBO_LIFE := 1.1
+const COMBO_BASE_SIZE := 26
+const COMBO_SIZE_PER_K := 6
+const COMBO_OFFSET := Vector2(0.0, -34.0)
+const LAUNCH_FLASH_LIFE := 0.5
+const DEFLECT_LIFE := 0.25
+const BOSS_BREAK_LIFE := 0.7
+const FINALE_LIFE := 1.6
+const BEAM_LIFE := 0.5
+const BAY_FLASH_LIFE := 0.4
+const COMBO_NAMES: Array[String] = ["", "", "DOUBLE", "TRIPLE"]
 
 
 class Pulse:
@@ -20,9 +36,14 @@ class Pulse:
 	var color: Color = Color.WHITE
 	var size: float = 20.0
 	var spin: float = 0.0
+	var text: String = ""
+	## Combo labels: the explosion family they belong to (a newer label replaces an older one).
+	var family: int = -1
+	## BEAM: the other end.
+	var from: Vector2 = Vector2.ZERO
 
 
-enum PulseKind { KILL, MUZZLE, DRY, CITY }
+enum PulseKind { KILL, MUZZLE, DRY, CITY, SPLIT, HIT, TEXT, RING, BEAM }
 
 var _pulses: Array[Pulse] = []
 
@@ -37,6 +58,13 @@ func on_events(events: Array[SimEvent]) -> void:
 		match e.type:
 			SimEvent.Type.ENEMY_DESTROYED:
 				_add(e.pos, PulseKind.KILL, KILL_FLASH_LIFE + SPARK_LIFE, Palette.ENEMY_ICBM, 18.0, float(e.enemy_id))
+				if e.points > 0:
+					_add_text(e.pos, "+%d" % e.points, POINTS_LIFE, Palette.HUD_TEXT, POINTS_SIZE)
+				if e.value >= 2:
+					_drop_combo_label(e.family_id)
+					_add_text(e.pos + COMBO_OFFSET, combo_label(e.value), COMBO_LIFE, Palette.RARITY_RARE,
+						COMBO_BASE_SIZE + COMBO_SIZE_PER_K * e.value)
+					_pulses[_pulses.size() - 1].family = e.family_id
 			SimEvent.Type.FIRED:
 				if s != null and e.battery >= 0:
 					_add(s.batteries[e.battery].launch_point(), PulseKind.MUZZLE, MUZZLE_LIFE,
@@ -45,8 +73,83 @@ func on_events(events: Array[SimEvent]) -> void:
 				if s != null:
 					for b: SimBattery in s.batteries:
 						_add(b.launch_point() + Vector2(0.0, 40.0), PulseKind.DRY, 0.35, Palette.HUD_WARN, 30.0, 0.0)
+			SimEvent.Type.MIRV_SPLIT:
+				_add(e.pos, PulseKind.SPLIT, SPLIT_FLASH_LIFE, Palette.ENEMY_MIRV, 34.0, 0.0)
+			SimEvent.Type.ENEMY_HIT:
+				var hit := s.find_enemy(e.enemy_id) if s != null else null
+				if hit != null:
+					_add(e.pos, PulseKind.HIT, HIT_FLASH_LIFE, enemy_color(hit.def.kind), 22.0, float(e.enemy_id))
+			SimEvent.Type.BOSS_LAUNCH:
+				_add(e.pos, PulseKind.RING, LAUNCH_FLASH_LIFE, Palette.BOSS, 60.0, 0.0)
+			SimEvent.Type.BOSS_DEFLECT:
+				_add(e.pos, PulseKind.RING, DEFLECT_LIFE, Palette.CITY_LINE, 20.0, 0.0)
+			SimEvent.Type.BOSS_PLATE_BROKEN:
+				_add(e.pos, PulseKind.KILL, KILL_FLASH_LIFE + SPARK_LIFE, Palette.BLAST_CORE_C, 26.0, float(e.value))
+				if e.points > 0:
+					_add_text(e.pos, "+%d" % e.points, POINTS_LIFE, Palette.HUD_TEXT, POINTS_SIZE)
+			SimEvent.Type.BOSS_DEFEATED:
+				_add(e.pos, PulseKind.CITY, BOSS_BREAK_LIFE, Palette.BOSS, 160.0, 0.0)
+			SimEvent.Type.LANCER_BEAM:
+				var lancer := s.find_enemy(e.enemy_id) as SimLancer if s != null else null
+				if lancer != null:
+					_add(e.pos, PulseKind.BEAM, BEAM_LIFE, Palette.BOSS_LANCER, 10.0, 0.0)
+					_pulses[_pulses.size() - 1].from = lancer.tip()
+			SimEvent.Type.BAY_OPEN:
+				_add(e.pos, PulseKind.RING, BAY_FLASH_LIFE, Palette.BOSS_MOTHERSHIP, 48.0, 0.0)
+			SimEvent.Type.FINALE:
+				_add(e.pos, PulseKind.RING, FINALE_LIFE, Palette.BLAST_CORE_A, 420.0, 0.0)
 			SimEvent.Type.CITY_DESTROYED:
 				_add(e.pos, PulseKind.CITY, CITY_FLASH_LIFE, Palette.HUD_WARN, 90.0, 0.0)
+
+
+## The colour family of an enemy kind (hit sparks and flashes).
+static func enemy_color(kind: EnemyDef.Kind) -> Color:
+	match kind:
+		EnemyDef.Kind.MIRV, EnemyDef.Kind.MIRV_CHILD:
+			return Palette.ENEMY_MIRV
+		EnemyDef.Kind.BUNKER:
+			return Palette.ENEMY_BUNKER
+		EnemyDef.Kind.STEALTH:
+			return Palette.ENEMY_STEALTH
+		EnemyDef.Kind.EMP_DRONE:
+			return Palette.ENEMY_EMP
+		EnemyDef.Kind.LANCER:
+			return Palette.BOSS_LANCER
+		EnemyDef.Kind.MOTHERSHIP:
+			return Palette.BOSS_MOTHERSHIP
+		EnemyDef.Kind.CARRIER:
+			return Palette.BOSS
+	return Palette.ENEMY_ICBM
+
+
+## DOUBLE, TRIPLE, then ×4 … ×8 (DESIGN §8).
+static func combo_label(k: int) -> String:
+	if k < COMBO_NAMES.size():
+		return COMBO_NAMES[k]
+	return "×%d" % k
+
+
+func _drop_combo_label(family: int) -> void:
+	var i := 0
+	while i < _pulses.size():
+		if _pulses[i].kind == PulseKind.TEXT and _pulses[i].family == family:
+			_pulses.remove_at(i)
+		else:
+			i += 1
+
+
+## Combo labels currently on screen (tests).
+func combo_labels() -> PackedStringArray:
+	var out := PackedStringArray()
+	for p: Pulse in _pulses:
+		if p.kind == PulseKind.TEXT and p.family >= 0:
+			out.append(p.text)
+	return out
+
+
+func _add_text(at: Vector2, text: String, life: float, color: Color, size: int) -> void:
+	_add(at, PulseKind.TEXT, life, color, float(size), 0.0)
+	_pulses[_pulses.size() - 1].text = text
 
 
 func _add(at: Vector2, kind: PulseKind, life: float, color: Color, size: float, spin: float) -> void:
@@ -144,6 +247,31 @@ func _draw_pulse(p: Pulse) -> void:
 			draw_circle(p.pos, p.size * (1.0 - k), Color(p.color, 0.8 * (1.0 - k)))
 		PulseKind.DRY:
 			Neon.circle(self, p.pos, p.size * (0.5 + k), Color(p.color, 1.0 - k), 0.6, 24)
+		PulseKind.SPLIT:
+			draw_circle(p.pos, p.size * (1.0 - k) * 0.6, Color(Palette.BLAST_CORE_A, 0.8 * (1.0 - k)))
+			Neon.circle(self, p.pos, p.size * (0.3 + 1.4 * k), Color(p.color, 1.0 - k), 0.7, 32)
+		PulseKind.HIT:
+			Neon.circle(self, p.pos, p.size * (0.4 + 0.8 * k), Color(p.color, 1.0 - k), 0.6, 6)
+			for i: int in 6:
+				var dir := Vector2.from_angle(TAU * float(i) / 6.0 + p.spin)
+				draw_line(p.pos + dir * 10.0 * (1.0 + k), p.pos + dir * 18.0 * (1.0 + k), Color(Palette.BLAST_CORE_B, 1.0 - k), 1.5, true)
+		PulseKind.BEAM:
+			var w := p.size * (1.0 - k)
+			draw_line(p.from, p.pos, Color(p.color, 0.35 * (1.0 - k)), w * 2.2, true)
+			draw_line(p.from, p.pos, Color(Palette.BLAST_CORE_A, 1.0 - k), maxf(1.0, w * 0.5), true)
+			draw_circle(p.pos, 40.0 * (0.5 + k), Color(p.color, 0.3 * (1.0 - k)))
+		PulseKind.RING:
+			draw_circle(p.pos, p.size * k, Color(p.color, 0.12 * (1.0 - k)))
+			Neon.circle(self, p.pos, maxf(1.0, p.size * k), Color(p.color, 1.0 - k), 0.8, 48)
+		PulseKind.TEXT:
+			var font := ThemeDB.fallback_font
+			var size := roundi(p.size)
+			var width := font.get_string_size(p.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+			var at := p.pos + Vector2(-width * 0.5, -POINTS_RISE * k)
+			var alpha := 1.0 - k * k
+			draw_string_outline(font, at, p.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, maxi(3, size / 6),
+				Color(p.color, 0.25 * alpha))
+			draw_string(font, at, p.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(p.color, alpha))
 		PulseKind.CITY:
 			draw_circle(p.pos, p.size * (0.4 + k), Color(p.color, 0.35 * (1.0 - k)))
 			Neon.circle(self, p.pos, p.size * (0.4 + 1.2 * k), Color(Palette.BLAST_CORE_C, 1.0 - k))

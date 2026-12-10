@@ -86,44 +86,58 @@
         {
           "id": "S2.1",
           "title": "WaveDirector + AutoPilot v0 + gauntlet gate (G8)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T21:49Z after: NEON_VERIFY PASS session=S2 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=23s"
+          ]
         },
         {
           "id": "S2.2",
           "title": "MIRV Splitter + Bunker Buster",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T21:52Z after: NEON_VERIFY PASS session=S2 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=23s"
+          ]
         },
         {
           "id": "S2.3",
           "title": "Stealth Glider + EMP Drone",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T21:55Z after: NEON_VERIFY PASS session=S2 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=22s"
+          ]
         },
         {
           "id": "S2.4",
           "title": "Scoring, combos, wave tally",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T21:59Z after: NEON_VERIFY PASS session=S2 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=23s"
+          ]
         },
         {
           "id": "S2.5",
           "title": "15-wave run + Orbital Carrier boss (W15)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T22:06Z after: NEON_VERIFY PASS session=S2 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=30s"
+          ]
         },
         {
           "id": "S2.6",
           "title": "Mini-bosses: Siege Lancer (W5) + Swarm Mothership (W10)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T22:11Z after: NEON_VERIFY PASS session=S2 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=32s"
+          ]
         },
         {
           "id": "S2.7",
           "title": "AutoPilot skills, telemetry, bestiary look",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T22:24Z after: NEON_VERIFY PASS session=S2 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=50s"
+          ]
         }
       ],
       "branch": "s2-threat-matrix",

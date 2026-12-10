@@ -125,7 +125,7 @@ func test_icbm_impact_destroys_city() -> void:
 
 func _scripted_run(seed_value: int) -> int:
 	var sim := BattleSim.new(seed_value)
-	sim.start_basic_wave(1)
+	sim.start_directed_wave(1)
 	var script_rng := RandomNumberGenerator.new()
 	script_rng.seed = 424242
 	for i: int in 40:

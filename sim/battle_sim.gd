@@ -7,6 +7,8 @@ extends RefCounted
 
 const DT := 1.0 / 60.0
 const AUTO := FireCommand.AUTO
+## Boss part hit-set keys: -(boss_id × stride + part) − 1, so they never clash with enemy ids.
+const BOSS_PART_KEY_STRIDE := 16
 
 var run_seed: int = 0
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -16,9 +18,15 @@ var wave_active: bool = false
 var game_over: bool = false
 var score: int = 0
 var shots_fired: int = 0
+var stats: RunStats = RunStats.new()
+## The most recent wave tally (null before the first wave clears).
+var last_tally: WaveTally = null
+## No city destroyed and no battery knocked offline so far this wave.
+var wave_perfect: bool = true
 
 var weapons: Array[WeaponDef] = []
 var icbm_def: EnemyDef
+var mirv_child_def: EnemyDef
 var batteries: Array[SimBattery] = []
 var cities: Array[SimCity] = []
 var enemies: Array[SimEnemy] = []
@@ -29,7 +37,15 @@ var _commands: Array[FireCommand] = []
 var _events: Array[SimEvent] = []
 var _spawns: Array[SimSpawn] = []
 var _wave_start_tick: int = 0
+## Ticks since the last boss-wave resupply (DESIGN §4).
+var _resupply_ticks: int = 0
 var _next_id: int = 1
+## Enemies created during the enemy update (MIRV warheads); they join after it, so they don't move
+## on the tick they appear.
+var _pending_enemies: Array[SimEnemy] = []
+## family_id -> kills so far (combo counter); family_id -> true once it has damaged something.
+var _family_kills: Dictionary = {}
+var _family_hit: Dictionary = {}
 
 
 func _init(seed_value: int = 1) -> void:
@@ -37,6 +53,7 @@ func _init(seed_value: int = 1) -> void:
 	rng.seed = seed_value
 	weapons = Catalog.weapons()
 	icbm_def = Catalog.icbm()
+	mirv_child_def = Catalog.mirv_child()
 	for i: int in weapons.size():
 		batteries.append(SimBattery.new(i, weapons[i]))
 	for i: int in Catalog.CITY_XS.size():
@@ -73,6 +90,11 @@ func peek_events() -> Array[SimEvent]:
 	return _events
 
 
+## For entity classes (bosses) that report their own events.
+func emit_event(type: SimEvent.Type, at: Vector2 = Vector2.ZERO) -> SimEvent:
+	return _emit(type, at)
+
+
 func _emit(type: SimEvent.Type, at: Vector2 = Vector2.ZERO) -> SimEvent:
 	var e := SimEvent.new(type, tick)
 	e.pos = at
@@ -90,33 +112,108 @@ func start_wave(wave_number: int, plan: Array[SimSpawn]) -> void:
 	_wave_start_tick = tick
 	_spawns = plan.duplicate()
 	_spawns.sort_custom(func(a: SimSpawn, b: SimSpawn) -> bool: return a.tick < b.tick)
+	wave_perfect = true
+	_family_kills.clear()
+	_family_hit.clear()
+	_resupply_ticks = 0
 	for b: SimBattery in batteries:
 		b.rearm()
 	var e := _emit(SimEvent.Type.WAVE_START)
 	e.value = wave_number
 
 
-## Starts a wave using the S1 basic spawner (Standard ICBMs only).
-func start_basic_wave(wave_number: int) -> void:
-	start_wave(wave_number, BasicSpawner.build(rng, wave_number, icbm_def, DT))
+## Starts a wave from a WaveDirector plan.
+func start_wave_def(def: WaveDef) -> void:
+	start_wave(def.wave, def.spawns)
+
+
+## Starts wave `wave_number` as the WaveDirector plans it for this run's seed.
+func start_directed_wave(wave_number: int, mods: Modifiers = null) -> void:
+	start_wave_def(WaveDirector.build(run_seed, wave_number, mods))
 
 
 func spawns_remaining() -> int:
 	return _spawns.size()
 
 
-func spawn_enemy(def: EnemyDef, x: float, kind: SimEnemy.TargetKind, target_index: int) -> SimEnemy:
-	var enemy := SimEnemy.new(_take_id(), def, Vector2(x, Catalog.SPAWN_Y), Catalog.enemy_speed_scale(wave))
+func spawn_enemy(def: EnemyDef, x: float, kind: SimEnemy.TargetKind, target_index: int, aux: float = 0.0) -> SimEnemy:
+	var y := Catalog.BOSS_SPAWN_Y if def.is_boss() else Catalog.SPAWN_Y
+	var enemy := spawn_enemy_at(def, Vector2(x, y), kind, target_index, aux)
+	enemies.append(enemy)
+	return enemy
+
+
+## Creates an enemy at `start` aimed at a target, emits ENEMY_SPAWNED, and returns it. The caller
+## adds it to `enemies` (or `_pending_enemies` during the enemy update).
+func spawn_enemy_at(def: EnemyDef, start: Vector2, kind: SimEnemy.TargetKind, target_index: int,
+		aux: float = 0.0) -> SimEnemy:
+	var enemy := _make_enemy(def, start)
+	enemy.aux = aux
 	enemy.target_kind = kind
 	enemy.target_index = target_index
-	if kind == SimEnemy.TargetKind.CITY:
-		enemy.target_point = cities[target_index].target_point()
-	else:
-		enemy.target_point = batteries[target_index].launch_point()
-	enemies.append(enemy)
+	if target_index >= 0:
+		enemy.target_point = target_point_of(kind, target_index)
+	enemy.setup()
 	var e := _emit(SimEvent.Type.ENEMY_SPAWNED, enemy.pos)
 	e.enemy_id = enemy.id
+	e.value = def.kind
 	return enemy
+
+
+func _make_enemy(def: EnemyDef, start: Vector2) -> SimEnemy:
+	var scale := Catalog.enemy_speed_scale(wave)
+	if def.is_boss():
+		var boss := _make_boss(def, start)
+		boss.hp_scale = Catalog.boss_hp_scale(wave)
+		return boss
+	match def.kind:
+		EnemyDef.Kind.MIRV:
+			return SimMirv.new(_take_id(), def, start, scale)
+		EnemyDef.Kind.BUNKER:
+			return SimBunker.new(_take_id(), def, start, scale)
+		EnemyDef.Kind.STEALTH:
+			return SimGlider.new(_take_id(), def, start, scale)
+		EnemyDef.Kind.EMP_DRONE:
+			return SimDrone.new(_take_id(), def, start, scale)
+	return SimEnemy.new(_take_id(), def, start, scale)
+
+
+## Boss speeds are fixed (DESIGN §6); only their HP scales, in endless.
+func _make_boss(def: EnemyDef, start: Vector2) -> SimBoss:
+	match def.kind:
+		EnemyDef.Kind.CARRIER:
+			return SimCarrier.new(_take_id(), def, start, 1.0)
+		EnemyDef.Kind.LANCER:
+			return SimLancer.new(_take_id(), def, start, 1.0)
+		EnemyDef.Kind.MOTHERSHIP:
+			return SimMothership.new(_take_id(), def, start, 1.0)
+	return SimBoss.new(_take_id(), def, start, 1.0)
+
+
+## A boss releases `count` enemies of `def` (MIRVs aim and split as usual; drones drop into the
+## EMP band either side of it and fly outwards). They join after this tick's enemy update.
+func launch_minions(boss: SimBoss, def: EnemyDef, count: int) -> void:
+	for k: int in count:
+		var plan := WaveDirector.spawn_for(rng, 0, def)
+		var side := -1.0 if k % 2 == 0 else 1.0
+		var at := boss.pos
+		if def.kind == EnemyDef.Kind.EMP_DRONE:
+			at = Vector2(boss.pos.x + side * Catalog.LAUNCH_SIDE_OFFSET, plan.aux)
+		var minion := spawn_enemy_at(def, at, plan.target_kind, plan.target_index, plan.aux)
+		var drone := minion as SimDrone
+		if drone != null:
+			drone.direction = side if count > 1 else (1.0 if boss.pos.x < Catalog.FIELD_SIZE.x * 0.5 else -1.0)
+			drone.target_point = drone.pos + Vector2(drone.direction, 0.0)
+		_pending_enemies.append(minion)
+	var e := _emit(SimEvent.Type.BOSS_LAUNCH, boss.pos)
+	e.enemy_id = boss.id
+	e.value = count
+
+
+func target_point_of(kind: SimEnemy.TargetKind, index: int) -> Vector2:
+	if kind == SimEnemy.TargetKind.CITY:
+		return cities[index].target_point()
+	return batteries[index].launch_point()
 
 
 # ---------------------------------------------------------------- queries
@@ -177,6 +274,7 @@ func set_battery_offline(battery: int) -> void:
 		return
 	b.offline = true
 	b.ammo = 0
+	wave_perfect = false
 	var e := _emit(SimEvent.Type.BATTERY_OFFLINE, b.launch_point())
 	e.battery = battery
 
@@ -192,12 +290,37 @@ func step() -> void:
 	_apply_commands()
 	for b: SimBattery in batteries:
 		b.tick_timers()
+	_resupply()
 	_spawn_due()
 	_advance_interceptors()
 	_advance_enemies()
 	_advance_explosions()
 	_check_wave_clear()
 	tick += 1
+
+
+## Boss waves (DESIGN §4): while a boss lives, every online battery regains one round
+## (Twin-Rail: one salvo) every BOSS_RESUPPLY_SECONDS, up to its per-wave load.
+func _resupply() -> void:
+	if not wave_active or not _boss_alive():
+		_resupply_ticks = 0
+		return
+	_resupply_ticks += 1
+	if _resupply_ticks < roundi(Catalog.BOSS_RESUPPLY_SECONDS / DT):
+		return
+	_resupply_ticks = 0
+	for b: SimBattery in batteries:
+		if not b.offline and b.ammo < b.def.ammo:
+			b.ammo += 1
+			var e := _emit(SimEvent.Type.RESUPPLY)
+			e.battery = b.index
+
+
+func _boss_alive() -> bool:
+	for e: SimEnemy in enemies:
+		if e.def.is_boss() and e.hp > 0:
+			return true
+	return false
 
 
 func _apply_commands() -> void:
@@ -219,6 +342,7 @@ func _fire(command: FireCommand) -> void:
 	b.ammo -= 1
 	b.cooldown_ticks = cooldown_ticks_for(index)
 	shots_fired += 1
+	stats.shots += 1
 	var family := _take_id()
 	var start := b.launch_point()
 	var distance := start.distance_to(target)
@@ -256,7 +380,7 @@ func _make_interceptor(family: int, battery: int, start: Vector2, target: Vector
 func _spawn_due() -> void:
 	while not _spawns.is_empty() and _wave_start_tick + _spawns[0].tick <= tick:
 		var s: SimSpawn = _spawns.pop_front()
-		spawn_enemy(s.def, s.x, s.target_kind, s.target_index)
+		spawn_enemy(s.def, s.x, s.target_kind, s.target_index, s.aux)
 
 
 func _advance_interceptors() -> void:
@@ -300,33 +424,101 @@ func _advance_enemies() -> void:
 	var i := 0
 	while i < enemies.size():
 		var enemy := enemies[i]
-		if enemy.advance(DT):
-			enemies.remove_at(i)
-			enemy.alive = false
-			_impact(enemy)
-		else:
+		var result := enemy.update(self, DT)
+		if result == SimEnemy.Step.FLYING:
 			i += 1
+			continue
+		enemies.remove_at(i)
+		enemy.alive = false
+		match result:
+			SimEnemy.Step.IMPACT:
+				_impact(enemy)
+			SimEnemy.Step.SPLIT:
+				_split(enemy)
+			SimEnemy.Step.GONE:
+				var gone := _emit(SimEvent.Type.ENEMY_EXITED, enemy.pos)
+				gone.enemy_id = enemy.id
+	if not _pending_enemies.is_empty():
+		enemies.append_array(_pending_enemies)
+		_pending_enemies.clear()
+
+
+## MIRV split (DESIGN §6): 3 warheads from the split point to 3 distinct targets whose headings
+## differ pairwise by more than MIRV_MIN_DIVERGENCE_DEG.
+func _split(parent: SimEnemy) -> void:
+	var picks := mirv_targets(parent.pos)
+	for t: Vector2i in picks:
+		var child := spawn_enemy_at(mirv_child_def, parent.pos, t.x as SimEnemy.TargetKind, t.y)
+		_pending_enemies.append(child)
+	var e := _emit(SimEvent.Type.MIRV_SPLIT, parent.pos)
+	e.enemy_id = parent.id
+	e.value = picks.size()
+
+
+## Up to MIRV_CHILDREN distinct targets (x = TargetKind, y = index) in seeded random order, each
+## heading at least MIRV_MIN_DIVERGENCE_DEG away from the ones already chosen.
+func mirv_targets(from: Vector2) -> Array[Vector2i]:
+	var all: Array[Vector2i] = []
+	for c: SimCity in cities:
+		all.append(Vector2i(SimEnemy.TargetKind.CITY, c.index))
+	for b: SimBattery in batteries:
+		all.append(Vector2i(SimEnemy.TargetKind.BATTERY, b.index))
+	for k: int in range(all.size() - 1, 0, -1):
+		var j := rng.randi_range(0, k)
+		var tmp := all[k]
+		all[k] = all[j]
+		all[j] = tmp
+	var picks: Array[Vector2i] = []
+	var headings: Array[float] = []
+	var min_gap := deg_to_rad(Catalog.MIRV_MIN_DIVERGENCE_DEG)
+	for t: Vector2i in all:
+		var ang := (target_point_of(t.x as SimEnemy.TargetKind, t.y) - from).angle()
+		var ok := true
+		for h: float in headings:
+			if absf(angle_difference(h, ang)) <= min_gap:
+				ok = false
+				break
+		if ok:
+			picks.append(t)
+			headings.append(ang)
+			if picks.size() == Catalog.MIRV_CHILDREN:
+				break
+	return picks
 
 
 func _impact(enemy: SimEnemy) -> void:
+	if enemy.def.kind == EnemyDef.Kind.EMP_DRONE:
+		# A drone reaching its silo is consumed and disables it (no blast, no crater).
+		var arrived := _emit(SimEvent.Type.DRONE_ARRIVED, enemy.target_point)
+		arrived.enemy_id = enemy.id
+		arrived.battery = enemy.target_index
+		apply_emp(enemy.target_index)
+		return
 	add_explosion(enemy.target_point, Catalog.IMPACT_RADIUS, Catalog.IMPACT_GROW, Catalog.IMPACT_HOLD,
 		Catalog.IMPACT_FADE, 0, 0, -1, 1.0, false)
 	var e := _emit(SimEvent.Type.IMPACT, enemy.target_point)
 	e.enemy_id = enemy.id
 	if enemy.target_kind == SimEnemy.TargetKind.CITY:
-		var city := cities[enemy.target_index]
-		e.city = city.index
-		if city.alive:
-			city.alive = false
-			var cd := _emit(SimEvent.Type.CITY_DESTROYED, city.target_point())
-			cd.city = city.index
-			if cities_alive() == 0 and not game_over:
-				game_over = true
-				wave_active = false
-				_emit(SimEvent.Type.GAME_OVER)
+		e.city = enemy.target_index
+		strike_city(enemy.target_index)
 	else:
 		e.battery = enemy.target_index
 		set_battery_offline(enemy.target_index)
+
+
+## A warhead or a beam reaches a city: it is destroyed if it stood (shields arrive in S3).
+func strike_city(index: int) -> void:
+	var city := cities[index]
+	if not city.alive:
+		return
+	city.alive = false
+	wave_perfect = false
+	var cd := _emit(SimEvent.Type.CITY_DESTROYED, city.target_point())
+	cd.city = city.index
+	if cities_alive() == 0 and not game_over:
+		game_over = true
+		wave_active = false
+		_emit(SimEvent.Type.GAME_OVER)
 
 
 func _advance_explosions() -> void:
@@ -346,11 +538,19 @@ func _collide(x: SimExplosion) -> void:
 	var i := 0
 	while i < enemies.size():
 		var enemy := enemies[i]
+		var boss := enemy as SimBoss
+		if boss != null:
+			if _collide_boss(x, boss):
+				enemies.remove_at(i)
+			else:
+				i += 1
+			continue
 		if x.hit_set.has(enemy.id) or not x.touches(enemy.pos, enemy.radius):
 			i += 1
 			continue
 		x.hit_set[enemy.id] = true
 		enemy.hp -= x.damage
+		_note_hit(x)
 		var hit := _emit(SimEvent.Type.ENEMY_HIT, enemy.pos)
 		hit.enemy_id = enemy.id
 		hit.explosion_id = x.id
@@ -359,16 +559,117 @@ func _collide(x: SimExplosion) -> void:
 		if enemy.hp <= 0:
 			enemy.alive = false
 			enemies.remove_at(i)
-			var points := roundi(float(enemy.def.points) * x.score_mult)
-			score += points
-			var kill := _emit(SimEvent.Type.ENEMY_DESTROYED, enemy.pos)
-			kill.enemy_id = enemy.id
-			kill.explosion_id = x.id
-			kill.family_id = x.family_id
-			kill.battery = x.owner_battery
-			kill.points = points
+			_award_kill(enemy, enemy.def.points, x)
 		else:
 			i += 1
+
+
+## Damages every vulnerable boss part the blast touches, once per part per instance (DESIGN §5).
+## Touching a part while it is immune (shielded core, closed bay, plate out of order) uses up that
+## instance's one hit on it, so a lingering blast can't wait out a shield. Vulnerability is decided
+## before any damage this tick. Returns true when the core broke (the caller removes the boss).
+func _collide_boss(x: SimExplosion, boss: SimBoss) -> bool:
+	var vulnerable: Array[bool] = []
+	for k: int in boss.parts.size():
+		vulnerable.append(boss.is_vulnerable(k))
+	var defeated := false
+	for k: int in boss.parts.size():
+		var part := boss.parts[k]
+		if part.is_broken():
+			continue
+		var key := -(boss.id * BOSS_PART_KEY_STRIDE + k) - 1
+		var at := boss.part_pos(part)
+		if x.hit_set.has(key) or not x.touches(at, part.radius):
+			continue
+		x.hit_set[key] = true
+		if not vulnerable[k]:
+			var deflect := _emit(SimEvent.Type.BOSS_DEFLECT, at)
+			deflect.enemy_id = boss.id
+			deflect.value = k
+			continue
+		part.hp = maxi(0, part.hp - x.damage)
+		boss.hp = boss.total_hp()
+		_note_hit(x)
+		var hit := _emit(SimEvent.Type.ENEMY_HIT, at)
+		hit.enemy_id = boss.id
+		hit.explosion_id = x.id
+		hit.family_id = x.family_id
+		hit.battery = x.owner_battery
+		hit.value = k
+		boss.on_damaged(self, k)
+		if not part.is_broken():
+			continue
+		if part.is_core:
+			defeated = true
+		else:
+			var points := _score_points(part.points, x)
+			var broke := _emit(SimEvent.Type.BOSS_PLATE_BROKEN, at)
+			broke.enemy_id = boss.id
+			broke.family_id = x.family_id
+			broke.battery = x.owner_battery
+			broke.value = k
+			broke.points = points
+	if defeated:
+		boss.alive = false
+		_award_kill(boss, boss.core().points, x)
+		boss.on_defeated(self)
+		var done := _emit(SimEvent.Type.BOSS_DEFEATED, boss.pos)
+		done.enemy_id = boss.id
+		done.value = boss.def.kind
+	return defeated
+
+
+## Scores a boss part like a kill (combo, multipliers) without an ENEMY_DESTROYED event.
+func _score_points(base_points: int, x: SimExplosion) -> int:
+	var count := int(_family_kills.get(x.family_id, 0)) + 1
+	_family_kills[x.family_id] = count
+	var k := mini(count, Catalog.COMBO_CAP)
+	var points := roundi(float(base_points) * Catalog.wave_multiplier(wave) * x.score_mult * float(k))
+	score += points
+	stats.best_combo = maxi(stats.best_combo, k)
+	return points
+
+
+func _note_hit(x: SimExplosion) -> void:
+	if x.owner_battery >= 0 and not _family_hit.has(x.family_id):
+		_family_hit[x.family_id] = true
+		stats.hits += 1
+
+
+## Scores a kill (DESIGN §8): base × wave multiplier × battery multiplier (Twin-Rail ×1.5) × k,
+## where k is this kill's place in its explosion family (capped at ×8). Emits ENEMY_DESTROYED.
+func _award_kill(enemy: SimEnemy, base_points: int, x: SimExplosion) -> int:
+	var points := _score_points(base_points, x)
+	var k := mini(int(_family_kills[x.family_id]), Catalog.COMBO_CAP)
+	stats.kills += 1
+	if x.owner_battery >= 0 and x.owner_battery < stats.intercepts_by_battery.size():
+		stats.intercepts_by_battery[x.owner_battery] += 1
+	var kill := _emit(SimEvent.Type.ENEMY_DESTROYED, enemy.pos)
+	kill.enemy_id = enemy.id
+	kill.explosion_id = x.id
+	kill.family_id = x.family_id
+	kill.battery = x.owner_battery
+	kill.points = points
+	kill.value = k
+	return points
+
+
+## Adds the wave tally (DESIGN §8) to the score. Called once when a wave clears.
+func tally_wave() -> WaveTally:
+	var ammo := 0
+	for b: SimBattery in batteries:
+		ammo += b.ammo
+	var t := WaveTally.compute(wave, cities_alive(), ammo, wave_perfect)
+	last_tally = t
+	score += t.total
+	stats.waves_cleared += 1
+	stats.tally_points += t.total
+	if t.perfect:
+		stats.perfect_waves += 1
+	var e := _emit(SimEvent.Type.WAVE_TALLY)
+	e.value = t.total
+	e.points = t.total
+	return t
 
 
 func _check_wave_clear() -> void:
@@ -376,6 +677,7 @@ func _check_wave_clear() -> void:
 		wave_active = false
 		var e := _emit(SimEvent.Type.WAVE_CLEAR)
 		e.value = wave
+		tally_wave()
 
 
 func _take_id() -> int:
@@ -389,13 +691,15 @@ func _take_id() -> int:
 ## Hash over every piece of mutable sim state.
 func state_hash() -> int:
 	var parts: Array = [tick, wave, wave_active, game_over, score, shots_fired, rng.state, _next_id,
-		_commands.size(), _spawns.size()]
+		_commands.size(), _spawns.size(), wave_perfect, _resupply_ticks]
+	parts.append_array(stats.hash_parts())
 	for b: SimBattery in batteries:
 		parts.append_array([b.ammo, b.cooldown_ticks, b.emp_ticks, b.offline])
 	for c: SimCity in cities:
 		parts.append_array([c.alive, c.skyline_seed])
 	for e: SimEnemy in enemies:
-		parts.append_array([e.id, e.hp, e.pos, e.speed, e.target_kind, e.target_index])
+		parts.append_array([e.id, e.hp, e.pos, e.speed, e.target_kind, e.target_index, e.aux, e.age_ticks])
+		parts.append_array(e.hash_parts())
 	for it: SimInterceptor in interceptors:
 		parts.append_array([it.id, it.family_id, it.battery, it.pos, it.target, it.elapsed_ticks, it.flight_ticks])
 	for x: SimExplosion in explosions:

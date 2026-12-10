@@ -16,6 +16,33 @@ enum Type {
 	WAVE_START,
 	WAVE_CLEAR,
 	GAME_OVER,
+	## A MIRV split: pos = split point, enemy_id = the parent, value = warheads released.
+	MIRV_SPLIT,
+	## An enemy left the field without effect (e.g. an EMP Drone with no target).
+	ENEMY_EXITED,
+	## An EMP Drone reached its battery (battery = which; a BATTERY_EMP follows).
+	DRONE_ARRIVED,
+	## The wave's tally was added to the score: value = total (details in BattleSim.last_tally).
+	WAVE_TALLY,
+	## A boss plate/pod broke: value = part index, points = its points.
+	BOSS_PLATE_BROKEN,
+	## A boss's core broke (ENEMY_DESTROYED with the core points comes first).
+	BOSS_DEFEATED,
+	## The deciding kill of the run (the Carrier core): the view plays the finale.
+	FINALE,
+	## A boss released minions: value = how many.
+	BOSS_LAUNCH,
+	## A blast touched an immune boss part (no damage): value = part index.
+	BOSS_DEFLECT,
+	## Siege Lancer started charging its beam: city = target.
+	LANCER_CHARGE_START,
+	## Siege Lancer fired: city = target (a CITY_DESTROYED follows if it stood).
+	LANCER_BEAM,
+	## Swarm Mothership bay opened (it launches now) / closed.
+	BAY_OPEN,
+	BAY_CLOSE,
+	## Boss-wave resupply: battery regained one round.
+	RESUPPLY,
 }
 
 var type: Type = Type.FIRED
@@ -27,6 +54,7 @@ var enemy_id: int = -1
 var explosion_id: int = -1
 var family_id: int = -1
 var points: int = 0
+## ENEMY_DESTROYED: the kill's place in its family's combo (1 = first, capped at ×8).
 var value: int = 0
 ## FIRED: the armed battery wasn't ready and the shot fell back to AUTO.
 var flag: bool = false

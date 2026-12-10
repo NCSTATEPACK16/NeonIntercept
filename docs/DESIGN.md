@@ -72,6 +72,7 @@ A neon-vector arcade missile-defense game for iPad, iPhone and the browser, in t
 - Radius curve: `r(t) = R·easeOutCubic(t/grow)` during grow, `R` during hold, `R·(1−easeInQuad((t−grow−hold)/fade))` during fade.
 - A **battery hit** by a warhead goes **offline for the rest of the wave** (remaining ammo lost) and is rebuilt at the next wave start (classic rule).
 - **EMP disable** (drone) lasts **6.0 s**. The battery keeps its ammo and is shown with a sparking amber silo and a countdown ring.
+- **Boss-wave resupply** (D027): while a boss is alive, every online battery regains **1 round** (Twin-Rail: 1 salvo) every **4.0 s**, never above its per-wave load. Offline batteries get nothing. Emits `RESUPPLY`.
 
 ## 5. Damage model (exact)
 
@@ -79,6 +80,7 @@ A neon-vector arcade missile-defense game for iPad, iPhone and the browser, in t
 - An enemy is hit when `distance(enemy.pos, explosion.pos) ≤ explosion.radius_now + enemy.radius`. **One instance damages a given enemy at most once.** That includes the Plasma cloud, which damages each enemy once when it enters.
 - `enemy.hp -= damage` (Bunker Buster armour is just `hp = 2`). At `hp ≤ 0` the enemy is destroyed, the kill is credited to the explosion's `family_id`, and an enemy-death flash spawns (no damage).
 - Families: chain arcs, Cluster Flak bomblets and Twin-Rail's pair share the parent's `family_id` (this matters for combos).
+- **Bosses** are made of parts (plates, pods, core, bay). Each instance damages a given *part* at most once. An instance that touches a part while it is immune (shielded core, closed bay, a plate out of order) spends its one hit on that part, so a lingering Plasma cloud can't wait out a shield. Breaking a part scores its points like a kill (multipliers and combo included). Boss speeds don't scale with the wave.
 - Collision is circle math inside the sim. **No Area2D or physics bodies for gameplay.**
 
 ## 6. Enemies
@@ -96,15 +98,18 @@ Speeds are for wave 1 and scale `×(1 + 0.06·(wave−1))`, capped ×1.8 (endles
 | Swarm Mothership (mini-boss) | W10 | Core 8 | bay 26 | 26 horizontal | Crosses the top (y≈140), bounces at the edges | Launches 3 EMP drones or 2 Stealth Gliders (alternating) per bay cycle | 3000 | Acid-lime wide hull with an iris bay. **Bay cycle:** closed 3.4 s, open 1.6 s (5.0 s period); it launches as the bay opens. The core takes damage **only while the bay is open** (1 per explosion instance, as usual) |
 | Orbital Carrier (boss) | W15 | 3 pods × 2 + core 6 | — | 30 horizontal | Crosses the top (y≈90), bounces at the edges | Launches 1 MIRV or 2 EMP drones every 4–6 s | Pod 500, core 2500 | Magenta polygonal hull. The core is shielded until all pods are destroyed. Core kill triggers the finale |
 
+**Boss geometry (S2.5 starting values).** Bosses enter from y −90 at 60 px/s to their working line. Orbital Carrier: hull half-width 130 (it bounces when the hull touches an edge), pods (radius 16) at (−72, 22), (0, 22), (72, 22) from the core (radius 24); launches are a MIRV or 2 drones with equal chance. Launched drones drop into the EMP band 40 px either side of the boss and fly outwards.
+
 **Impacts.** A warhead reaching its target point detonates (red, radius 48, harmless to other enemies). On a city: a shield absorbs it if one is up, otherwise the city is **destroyed**. On a battery: offline for the wave. On an already-destroyed target: crater only.
 
 ## 7. Waves & run structure
 
-- **Run = 15 waves** (D020). Flow per wave: `WAVE_INTRO (1.5 s) → COMBAT → WAVE_CLEAR → TALLY → DRAFT` (waves 1–14) → next wave. Wave 15 ends in **VICTORY**.
+- **Run = 15 waves** (D020). Flow per wave: `WAVE_INTRO (1.5 s) → COMBAT → WAVE_CLEAR → TALLY → DRAFT` (waves 1–14) → next wave. Wave 15 ends in **VICTORY**. Timings: WAVE_CLEAR banner 1.0 s, TALLY 2.0 s (until S3 the DRAFT is a 0.5 s "REARMING" placeholder). Shots are refused during TALLY and DRAFT. The wave (and the battery reload) starts when COMBAT starts.
 - **Boss slots:** W5 Siege Lancer, W10 Swarm Mothership, W15 Orbital Carrier. On a boss wave the escorts use **60 %** of `B(w)`, and the wave is clear only after the boss dies.
 - **Game over** when all 6 cities are destroyed (batteries alone don't keep you alive).
 - **Threat budget** `B(w) = 8 + 4w` (W1 = 12 … W15 = 68; boss waves use 60 % of it for escorts). Costs: ICBM 1, MIRV 3, EMP 2, Stealth 2, Bunker 3. At least 50 % of the budget is ICBMs in waves 2–4.
 - **Pacing:** salvos of 2–5 spawns. The gap between salvos goes `3.0 s → 1.4 s` linearly from W1 to W15. The last 20 % of the budget lands as one "final push" salvo. A short lull (≥2 s) precedes it.
+- **Mix (S2.1 starting values):** the director first buys an ICBM floor (50 % of the escort budget in waves 1–4, 30 % from wave 5), then spends the rest by weighted picks among affordable unlocked enemies: ICBM 4.0, MIRV 1.6, EMP 1.4, Stealth 1.4, Bunker 1.2. The spawn order is shuffled. Salvo spawns are 0.35 s apart; the final push's are 0.25 s apart, after a lull of the salvo gap + 2.0 s. The first salvo starts 0.5 s into the wave. Bunker Buster wobble period: 2.4 s.
 - A wave is clear when everything has spawned and no enemies or interceptors remain.
 - **WaveDirector** turns `(run_seed, wave, modifiers)` into a `WaveDef` (spawn list with tick, type, x, target). It's fully deterministic: the same seed gives the same list.
 - **Endless** (unlocked by the first victory): waves 16+ continue `B(w)` and speed scaling. Bosses repeat on the same 15-wave pattern (wave mod 15 = 5 → Lancer, 10 → Mothership, 0 → Carrier) with boss HP ×(1 + 0.5·cycle), where cycle = ⌊(wave−1)/15⌋. Score is the only goal.
@@ -115,8 +120,8 @@ Speeds are for wave 1 and scale `×(1 + 0.06·(wave−1))`, capped ×1.8 (endles
 - Base points per kill: see §6. Wave multiplier `m = 1 + 0.1·(wave−1)`.
 - Twin-Rail kills ×1.5 (×2.0 with Overcharge).
 - **Combo:** within one explosion family, the *k*-th kill scores ×*k* (cap ×8). Popups: DOUBLE, TRIPLE, then ×4 to ×8, in the vector font, scaled by *k*.
-- **Wave tally:** surviving city 100·m, unused ammo 5·m each, **PERFECT** (no city or battery hit) +500·m.
-- Stats tracked: shots, hits, accuracy, intercepts by battery, best combo, cities saved. These appear on the Game Over / Victory review.
+- **Wave tally:** surviving city 100·m, unused ammo 5·m each, **PERFECT** (no city or battery hit) +500·m. "Hit" means a city destroyed or a battery knocked offline this wave; an EMP disable is not a hit. Kill points round once per kill; each tally line rounds once. The tally is added when the wave clears.
+- Stats tracked: shots, hits, accuracy, intercepts by battery, best combo, cities saved. A shot (a Twin-Rail salvo counts as one) is a hit when its blast damaged at least one enemy. These appear on the Game Over / Victory review.
 
 ## 9. Roguelite upgrade draft
 
@@ -272,6 +277,8 @@ Atomic write (tmp + rename). Keep the last good copy as `neon_save.bak.json`. A 
 | Novice | 0.45 s | 22 px | Nearest threat, AUTO battery | Median game over at wave **4–7** |
 | Veteran | 0.25 s | 10 px | Threat priority by time-to-impact, sensible battery choice | Median wave **10–13**, win rate **10–30 %** |
 | Ace | 0.12 s | 4 px | Lead prediction, battery specialisation, good drafts | Win rate **60–85 %** |
+
+**Battery choice (S2.7):** AUTO = the sim's rule. *Sensible* (Veteran) = AUTO, but Plasma when ≥ 2 other enemies sit inside its cloud, and Twin-Rail instead of Flak for armour. *Specialist* (Ace) = Plasma for bosses and for a target with ≥ 1 other enemy in the cloud, Twin-Rail for armour and Stealth, Flak otherwise. Any choice falls back to AUTO when the wanted battery isn't ready. The Novice ignores Stealth Gliders while they're hidden. Every bot fires at a boss only if it is damageable from the blast's first contact through the end of its growth. Telemetry: `docs/BALANCE.md`.
 
 No single wave may cost the Veteran more than 3 cities on average (spike check), boss waves included. (Targets rescaled for the 15-wave run, D020.) Tune WaveDirector and enemy speeds first. Don't nerf upgrades to hit targets.
 
