@@ -16,6 +16,11 @@ var wave_active: bool = false
 var game_over: bool = false
 var score: int = 0
 var shots_fired: int = 0
+var stats: RunStats = RunStats.new()
+## The most recent wave tally (null before the first wave clears).
+var last_tally: WaveTally = null
+## No city destroyed and no battery knocked offline so far this wave.
+var wave_perfect: bool = true
 
 var weapons: Array[WeaponDef] = []
 var icbm_def: EnemyDef
@@ -34,6 +39,9 @@ var _next_id: int = 1
 ## Enemies created during the enemy update (MIRV warheads); they join after it, so they don't move
 ## on the tick they appear.
 var _pending_enemies: Array[SimEnemy] = []
+## family_id -> kills so far (combo counter); family_id -> true once it has damaged something.
+var _family_kills: Dictionary = {}
+var _family_hit: Dictionary = {}
 
 
 func _init(seed_value: int = 1) -> void:
@@ -95,6 +103,9 @@ func start_wave(wave_number: int, plan: Array[SimSpawn]) -> void:
 	_wave_start_tick = tick
 	_spawns = plan.duplicate()
 	_spawns.sort_custom(func(a: SimSpawn, b: SimSpawn) -> bool: return a.tick < b.tick)
+	wave_perfect = true
+	_family_kills.clear()
+	_family_hit.clear()
 	for b: SimBattery in batteries:
 		b.rearm()
 	var e := _emit(SimEvent.Type.WAVE_START)
@@ -216,6 +227,7 @@ func set_battery_offline(battery: int) -> void:
 		return
 	b.offline = true
 	b.ammo = 0
+	wave_perfect = false
 	var e := _emit(SimEvent.Type.BATTERY_OFFLINE, b.launch_point())
 	e.battery = battery
 
@@ -258,6 +270,7 @@ func _fire(command: FireCommand) -> void:
 	b.ammo -= 1
 	b.cooldown_ticks = cooldown_ticks_for(index)
 	shots_fired += 1
+	stats.shots += 1
 	var family := _take_id()
 	var start := b.launch_point()
 	var distance := start.distance_to(target)
@@ -418,6 +431,7 @@ func _impact(enemy: SimEnemy) -> void:
 		e.city = city.index
 		if city.alive:
 			city.alive = false
+			wave_perfect = false
 			var cd := _emit(SimEvent.Type.CITY_DESTROYED, city.target_point())
 			cd.city = city.index
 			if cities_alive() == 0 and not game_over:
@@ -451,6 +465,7 @@ func _collide(x: SimExplosion) -> void:
 			continue
 		x.hit_set[enemy.id] = true
 		enemy.hp -= x.damage
+		_note_hit(x)
 		var hit := _emit(SimEvent.Type.ENEMY_HIT, enemy.pos)
 		hit.enemy_id = enemy.id
 		hit.explosion_id = x.id
@@ -459,16 +474,55 @@ func _collide(x: SimExplosion) -> void:
 		if enemy.hp <= 0:
 			enemy.alive = false
 			enemies.remove_at(i)
-			var points := roundi(float(enemy.def.points) * x.score_mult)
-			score += points
-			var kill := _emit(SimEvent.Type.ENEMY_DESTROYED, enemy.pos)
-			kill.enemy_id = enemy.id
-			kill.explosion_id = x.id
-			kill.family_id = x.family_id
-			kill.battery = x.owner_battery
-			kill.points = points
+			_award_kill(enemy, enemy.def.points, x)
 		else:
 			i += 1
+
+
+func _note_hit(x: SimExplosion) -> void:
+	if x.owner_battery >= 0 and not _family_hit.has(x.family_id):
+		_family_hit[x.family_id] = true
+		stats.hits += 1
+
+
+## Scores a kill (DESIGN §8): base × wave multiplier × battery multiplier (Twin-Rail ×1.5) × k,
+## where k is this kill's place in its explosion family (capped at ×8). Emits ENEMY_DESTROYED.
+func _award_kill(enemy: SimEnemy, base_points: int, x: SimExplosion) -> int:
+	var count := int(_family_kills.get(x.family_id, 0)) + 1
+	_family_kills[x.family_id] = count
+	var k := mini(count, Catalog.COMBO_CAP)
+	var points := roundi(float(base_points) * Catalog.wave_multiplier(wave) * x.score_mult * float(k))
+	score += points
+	stats.kills += 1
+	stats.best_combo = maxi(stats.best_combo, k)
+	if x.owner_battery >= 0 and x.owner_battery < stats.intercepts_by_battery.size():
+		stats.intercepts_by_battery[x.owner_battery] += 1
+	var kill := _emit(SimEvent.Type.ENEMY_DESTROYED, enemy.pos)
+	kill.enemy_id = enemy.id
+	kill.explosion_id = x.id
+	kill.family_id = x.family_id
+	kill.battery = x.owner_battery
+	kill.points = points
+	kill.value = k
+	return points
+
+
+## Adds the wave tally (DESIGN §8) to the score. Called once when a wave clears.
+func tally_wave() -> WaveTally:
+	var ammo := 0
+	for b: SimBattery in batteries:
+		ammo += b.ammo
+	var t := WaveTally.compute(wave, cities_alive(), ammo, wave_perfect)
+	last_tally = t
+	score += t.total
+	stats.waves_cleared += 1
+	stats.tally_points += t.total
+	if t.perfect:
+		stats.perfect_waves += 1
+	var e := _emit(SimEvent.Type.WAVE_TALLY)
+	e.value = t.total
+	e.points = t.total
+	return t
 
 
 func _check_wave_clear() -> void:
@@ -476,6 +530,7 @@ func _check_wave_clear() -> void:
 		wave_active = false
 		var e := _emit(SimEvent.Type.WAVE_CLEAR)
 		e.value = wave
+		tally_wave()
 
 
 func _take_id() -> int:
@@ -489,7 +544,8 @@ func _take_id() -> int:
 ## Hash over every piece of mutable sim state.
 func state_hash() -> int:
 	var parts: Array = [tick, wave, wave_active, game_over, score, shots_fired, rng.state, _next_id,
-		_commands.size(), _spawns.size()]
+		_commands.size(), _spawns.size(), wave_perfect]
+	parts.append_array(stats.hash_parts())
 	for b: SimBattery in batteries:
 		parts.append_array([b.ammo, b.cooldown_ticks, b.emp_ticks, b.offline])
 	for c: SimCity in cities:

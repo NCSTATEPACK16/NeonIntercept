@@ -22,6 +22,8 @@ enum Type {
 	ENEMY_EXITED,
 	## An EMP Drone reached its battery (battery = which; a BATTERY_EMP follows).
 	DRONE_ARRIVED,
+	## The wave's tally was added to the score: value = total (details in BattleSim.last_tally).
+	WAVE_TALLY,
 }
 
 var type: Type = Type.FIRED
@@ -33,6 +35,7 @@ var enemy_id: int = -1
 var explosion_id: int = -1
 var family_id: int = -1
 var points: int = 0
+## ENEMY_DESTROYED: the kill's place in its family's combo (1 = first, capped at ×8).
 var value: int = 0
 ## FIRED: the armed battery wasn't ready and the shot fell back to AUTO.
 var flag: bool = false

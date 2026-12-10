@@ -116,8 +116,8 @@ Speeds are for wave 1 and scale `×(1 + 0.06·(wave−1))`, capped ×1.8 (endles
 - Base points per kill: see §6. Wave multiplier `m = 1 + 0.1·(wave−1)`.
 - Twin-Rail kills ×1.5 (×2.0 with Overcharge).
 - **Combo:** within one explosion family, the *k*-th kill scores ×*k* (cap ×8). Popups: DOUBLE, TRIPLE, then ×4 to ×8, in the vector font, scaled by *k*.
-- **Wave tally:** surviving city 100·m, unused ammo 5·m each, **PERFECT** (no city or battery hit) +500·m.
-- Stats tracked: shots, hits, accuracy, intercepts by battery, best combo, cities saved. These appear on the Game Over / Victory review.
+- **Wave tally:** surviving city 100·m, unused ammo 5·m each, **PERFECT** (no city or battery hit) +500·m. "Hit" means a city destroyed or a battery knocked offline this wave; an EMP disable is not a hit. Kill points round once per kill; each tally line rounds once. The tally is added when the wave clears.
+- Stats tracked: shots, hits, accuracy, intercepts by battery, best combo, cities saved. A shot (a Twin-Rail salvo counts as one) is a hit when its blast damaged at least one enemy. These appear on the Game Over / Victory review.
 
 ## 9. Roguelite upgrade draft
 

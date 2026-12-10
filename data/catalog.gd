@@ -64,6 +64,13 @@ const LANCER_SLOT := 5
 const MOTHERSHIP_SLOT := 10
 const CARRIER_SLOT := 0
 
+# ---------------------------------------------------------------- scoring (DESIGN §8)
+const WAVE_MULT_PER_WAVE := 0.1
+const COMBO_CAP := 8
+const TALLY_CITY_POINTS := 100
+const TALLY_AMMO_POINTS := 5
+const TALLY_PERFECT_POINTS := 500
+
 # ---------------------------------------------------------------- enemy specifics (DESIGN §3/§6)
 const MIRV_SPLIT_Y := 486.0
 const MIRV_SPLIT_JITTER := 43.0
@@ -151,6 +158,11 @@ static func is_boss_wave(wave: int) -> bool:
 
 static func enemy_speed_scale(wave: int) -> float:
 	return minf(1.0 + SPEED_SCALE_PER_WAVE * float(maxi(wave, 1) - 1), SPEED_SCALE_CAP)
+
+
+## Score multiplier m = 1 + 0.1·(wave − 1).
+static func wave_multiplier(wave: int) -> float:
+	return 1.0 + WAVE_MULT_PER_WAVE * float(maxi(wave, 1) - 1)
 
 
 static func wave_budget(wave: int) -> int:

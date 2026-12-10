@@ -12,6 +12,14 @@ const CITY_FLASH_LIFE := 0.6
 const MAX_PULSES := 96
 const SPLIT_FLASH_LIFE := 0.45
 const HIT_FLASH_LIFE := 0.3
+const POINTS_LIFE := 0.9
+const POINTS_SIZE := 22
+const POINTS_RISE := 34.0
+const COMBO_LIFE := 1.1
+const COMBO_BASE_SIZE := 26
+const COMBO_SIZE_PER_K := 6
+const COMBO_OFFSET := Vector2(0.0, -34.0)
+const COMBO_NAMES: Array[String] = ["", "", "DOUBLE", "TRIPLE"]
 
 
 class Pulse:
@@ -22,9 +30,12 @@ class Pulse:
 	var color: Color = Color.WHITE
 	var size: float = 20.0
 	var spin: float = 0.0
+	var text: String = ""
+	## Combo labels: the explosion family they belong to (a newer label replaces an older one).
+	var family: int = -1
 
 
-enum PulseKind { KILL, MUZZLE, DRY, CITY, SPLIT, HIT }
+enum PulseKind { KILL, MUZZLE, DRY, CITY, SPLIT, HIT, TEXT }
 
 var _pulses: Array[Pulse] = []
 
@@ -39,6 +50,13 @@ func on_events(events: Array[SimEvent]) -> void:
 		match e.type:
 			SimEvent.Type.ENEMY_DESTROYED:
 				_add(e.pos, PulseKind.KILL, KILL_FLASH_LIFE + SPARK_LIFE, Palette.ENEMY_ICBM, 18.0, float(e.enemy_id))
+				if e.points > 0:
+					_add_text(e.pos, "+%d" % e.points, POINTS_LIFE, Palette.HUD_TEXT, POINTS_SIZE)
+				if e.value >= 2:
+					_drop_combo_label(e.family_id)
+					_add_text(e.pos + COMBO_OFFSET, combo_label(e.value), COMBO_LIFE, Palette.RARITY_RARE,
+						COMBO_BASE_SIZE + COMBO_SIZE_PER_K * e.value)
+					_pulses[_pulses.size() - 1].family = e.family_id
 			SimEvent.Type.FIRED:
 				if s != null and e.battery >= 0:
 					_add(s.batteries[e.battery].launch_point(), PulseKind.MUZZLE, MUZZLE_LIFE,
@@ -55,6 +73,36 @@ func on_events(events: Array[SimEvent]) -> void:
 					_add(e.pos, PulseKind.HIT, HIT_FLASH_LIFE, Palette.ENEMY_BUNKER, 22.0, float(e.enemy_id))
 			SimEvent.Type.CITY_DESTROYED:
 				_add(e.pos, PulseKind.CITY, CITY_FLASH_LIFE, Palette.HUD_WARN, 90.0, 0.0)
+
+
+## DOUBLE, TRIPLE, then ×4 … ×8 (DESIGN §8).
+static func combo_label(k: int) -> String:
+	if k < COMBO_NAMES.size():
+		return COMBO_NAMES[k]
+	return "×%d" % k
+
+
+func _drop_combo_label(family: int) -> void:
+	var i := 0
+	while i < _pulses.size():
+		if _pulses[i].kind == PulseKind.TEXT and _pulses[i].family == family:
+			_pulses.remove_at(i)
+		else:
+			i += 1
+
+
+## Combo labels currently on screen (tests).
+func combo_labels() -> PackedStringArray:
+	var out := PackedStringArray()
+	for p: Pulse in _pulses:
+		if p.kind == PulseKind.TEXT and p.family >= 0:
+			out.append(p.text)
+	return out
+
+
+func _add_text(at: Vector2, text: String, life: float, color: Color, size: int) -> void:
+	_add(at, PulseKind.TEXT, life, color, float(size), 0.0)
+	_pulses[_pulses.size() - 1].text = text
 
 
 func _add(at: Vector2, kind: PulseKind, life: float, color: Color, size: float, spin: float) -> void:
@@ -160,6 +208,15 @@ func _draw_pulse(p: Pulse) -> void:
 			for i: int in 6:
 				var dir := Vector2.from_angle(TAU * float(i) / 6.0 + p.spin)
 				draw_line(p.pos + dir * 10.0 * (1.0 + k), p.pos + dir * 18.0 * (1.0 + k), Color(Palette.BLAST_CORE_B, 1.0 - k), 1.5, true)
+		PulseKind.TEXT:
+			var font := ThemeDB.fallback_font
+			var size := roundi(p.size)
+			var width := font.get_string_size(p.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+			var at := p.pos + Vector2(-width * 0.5, -POINTS_RISE * k)
+			var alpha := 1.0 - k * k
+			draw_string_outline(font, at, p.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, maxi(3, size / 6),
+				Color(p.color, 0.25 * alpha))
+			draw_string(font, at, p.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(p.color, alpha))
 		PulseKind.CITY:
 			draw_circle(p.pos, p.size * (0.4 + k), Color(p.color, 0.35 * (1.0 - k)))
 			Neon.circle(self, p.pos, p.size * (0.4 + 1.2 * k), Color(Palette.BLAST_CORE_C, 1.0 - k))

@@ -123,7 +123,7 @@ func _tap(screen_position: Vector2) -> void:
 # ---------------------------------------------------------------- visual QA (tests/qa/capture.gd)
 
 func qa_scenarios() -> PackedStringArray:
-	return PackedStringArray(["midwave", "bestiary"])
+	return PackedStringArray(["midwave", "bestiary", "scoring"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
@@ -131,6 +131,9 @@ func qa_scenarios() -> PackedStringArray:
 func qa_prepare(scenario: String) -> void:
 	if scenario == "bestiary":
 		_qa_bestiary()
+		return
+	if scenario == "scoring":
+		_qa_scoring()
 		return
 	if scenario != "midwave":
 		return
@@ -211,3 +214,23 @@ func _qa_place(s: BattleSim, def: EnemyDef, at: Vector2, kind: SimEnemy.TargetKi
 	if bunker != null:
 		bunker.track = at
 	return e
+
+
+## Kill popups and a combo label from one Plasma cloud, with the wave-clear tally banner.
+func _qa_scoring() -> void:
+	var hold: Array[SimSpawn] = [SimSpawn.new(1_000_000, Catalog.icbm(), 720.0, SimEnemy.TargetKind.CITY, 0)]
+	run.auto_step = false
+	run.start_run(QA_SEED, hold)
+	fx.clear()
+	var s := run.sim
+	s.wave = 4
+	for k: int in 4:
+		_qa_place(s, Catalog.icbm(), Vector2(560.0 + 34.0 * float(k), 700.0 + 10.0 * float(k % 2)),
+			SimEnemy.TargetKind.CITY, k, 0.0)
+	_qa_place(s, Catalog.icbm(), Vector2(1050.0, 380.0), SimEnemy.TargetKind.CITY, 5, 0.0)
+	s.add_explosion(Vector2(610.0, 705.0), 118.0, 0.30, 1.40, 0.40, 2, 0, 1, 1.0)
+	s.fire(Vector2(1050.0, 380.0), 2)
+	run.advance_ticks(48)
+	s.tally_wave()
+	run.state = RunController.State.WAVE_CLEAR
+	run.state_ticks = 0
