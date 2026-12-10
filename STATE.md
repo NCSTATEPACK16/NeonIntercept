@@ -2,18 +2,18 @@
 _Rolling handoff note. Rewrite the sections each turn and keep it under 120 lines. History lives in `git log` and `docs/DECISIONS.md`._
 
 ## Now
-- Session: S2 (THREAT MATRIX), 5/7 milestones done
-- Turn: 11
-- Active milestone: S2.6 Mini-bosses: Siege Lancer (W5) + Swarm Mothership (W10)
-- Last verify: NEON_VERIFY PASS session=S2 gates=G0..G8 skipped=none (78 tests + gauntlet 10 full runs)
+- Session: S2 (THREAT MATRIX), 6/7 milestones done
+- Turn: 12
+- Active milestone: S2.7 AutoPilot skills, telemetry, bestiary look
+- Last verify: NEON_VERIFY PASS session=S2 gates=G0..G8 skipped=none (90 tests + gauntlet 10 full runs)
 - Host: cloud (S1–S4, `NeonIntercept` environment) · Mac (S5)
 - Branch: s2-threat-matrix (pushed, upstream set; cut from s1-first-light, D026)
 - Godot: 4.7.2-stable (cloud setup script pin)
 - Machine: Linux x86_64 · Godot 4.7.2.stable.official.ed1daf0bf · node v22.23.5 · Xvfb :99 (llvmpipe)
 
 ## Next
-1. S2.6: Siege Lancer (W5) + Swarm Mothership (W10) on the SimBoss base (`SimBoss.is_vulnerable`, `on_damaged`, `on_defeated`); add them to `Catalog.boss_for_wave` and `BattleSim._make_boss`; events LANCER_CHARGE_START/LANCER_BEAM/BAY_OPEN/BAY_CLOSE.
-2. S2.7: skills novice/veteran/ace + battery heuristics, 30 gauntlet runs, docs/BALANCE.md, bestiary + wave-12 chaos frames.
+1. S2.7: investigate the W10 spike first (veteran loses all 6 cities at W10 on 9/10 seeds), then: skills novice/veteran/ace + battery heuristics, 30 gauntlet runs, docs/BALANCE.md, bestiary + wave-12 chaos frames.
+- S2.6 built: `SimLancer` (descends 18 px/s to y 420, front → flanks → core, 6 s beam charge at a seeded living city, reset by any damage, `BattleSim.strike_city`), `SimMothership` (y 140 bounce, bay closed 3.4 / open 1.6 s, launches 3 drones / 2 gliders alternating on open, damage only while open, `open_at()`); Catalog `lancer()`, `mothership()`, boss_for_wave 5/10/15 (+ endless mod 15); events LANCER_CHARGE_START, LANCER_BEAM, BAY_OPEN, BAY_CLOSE. AutoPilot: boss rank = min(600, ticks_to_impact) (a charging Lancer is urgent), fires at the Mothership only if the bay will be open on arrival (`SimBoss.damageable_in`). Views: coral lance with plates/core/charge line + city bracket + beam flash; lime hull with rim lights and iris bay. Gauntlet asserts W5 and W10 reached.
 - S2.5 built: RunController states TITLE/WAVE_INTRO/PLAYING/WAVE_CLEAR/TALLY/DRAFT/GAME_OVER/VICTORY (`wave_number`, `start_run(seed, plan, first_wave)`, `is_run_over()`, `accepts_fire()`); sim wave starts at COMBAT. `BossPart` + `SimBoss` base (per-part hit sets; touching an immune part spends the instance's hit → BOSS_DEFLECT), `SimCarrier` (entry, bounce, pods shield core, launches MIRV / 2 drones every 4–6 s via `BattleSim.launch_minions`, FINALE on core kill). Events BOSS_PLATE_BROKEN, BOSS_DEFEATED, FINALE, BOSS_LAUNCH, BOSS_DEFLECT. HUD banners per state (boss WARNING on intro, REARMING placeholder, VICTORY). Gauntlet now plays full 15-wave runs (veteran) with cities lost per wave in the CSV.
 - S2.4 built: `BattleSim._award_kill` (base × m × battery mult × k, k = kill index in the family capped ×8; ENEMY_DESTROYED.value = k), `tally_wave()` runs automatically at WAVE_CLEAR (`WaveTally`, WAVE_TALLY event, `last_tally`), `wave_perfect` (city destroyed / battery offline break it; EMP doesn't), `RunStats` (shots, hits, accuracy, kills, intercepts by battery, best combo, perfect waves). HUD score count-up, PERFECT/WAVE CLEAR banner with tally line; FX "+points" popups and one combo label per family (DOUBLE, TRIPLE, ×4…×8). QA scenario `scoring`.
 - S2.3 built: `SimGlider` (constant-speed quadratic Bézier, control = chord mid + aux sideways, flips to stay on field; radar cycle via `is_visible()`/`is_shimmering()`), `SimDrone` (band cruise + zig-zag, dives at first valid battery |dx|<24, DRONE_ARRIVED → apply_emp, GONE/ENEMY_EXITED past the far edge); `Catalog.BATTERY_XS`; view: grey chevron + curved vapour trail + shimmer ghost, green diamond with rotor arcs + dashed dive line, EMP sparks on the silo.
@@ -28,11 +28,12 @@ _Rolling handoff note. Rewrite the sections each turn and keep it under 120 line
 - Committing the raw builder output of Main.tscn: Godot 4.7 stamps random `unique_id`s, so every G2 run dirtied the tree. Fixed by stabilising ids in `_save_scene()` (D025).
 
 ## Known issues / debt
-- Balance (not tuned yet, S2.7/S3): veteran wins 7/10 runs, losses start around W9–W10 (DESIGN §17 target 10–30 %).
+- Balance: with the mini-bosses in, veteran reaches W10 on all seeds but loses all 6 cities there on 9/10 (W10 Mothership spike) → S2.7.
 - Pause on FOCUS_OUT is skipped under ?autotest=1 so headless browsers can't freeze the smoke run; APPLICATION_PAUSED always pauses.
 - MCP (godot-mcp-runtime) works in the cloud: run_project → simulate_input mouse click → take_screenshot → stop_project all OK; project.godot left clean.
 
 ## Visual QA verdicts (latest)
+- S2.6 `build/qa/bestiary.png` (re-laid out): all 5 enemies + Lancer (coral lance, front plate broken, charge line dashed to city 5 with a bracket) + Mothership (lime hull, open iris bay glowing, HP pips) + Carrier. Every threat readable by colour and outline at a glance. Lancer's coral is near the ICBM red but its shape and size are unmistakable.
 - S2.5 `build/qa/bestiary.png`: + Orbital Carrier: wide magenta faceted hull, hex pods with HP pips (one broken = dim outline with ember), core glow under a rotating cyan shield. Unmistakably the boss. Core HP pips sit on the hull's top edge (fine).
 - S2.4 `build/qa/scoring.png`: PERFECT banner + "CITIES 6 +780 · AMMO 27 +176 · PERFECT +650" line; a Plasma cloud with four "+n" popups and one amber "×4" label; a Rail kill "+49". First pass stacked DOUBLE/TRIPLE/×4 on each other: fixed (newest label per family replaces the older). Points popups still overlap a little in a tight cluster; juice in S4.
 - S2.3 `build/qa/bestiary.png`: + grey chevron with a faint curved trail, a shimmering ghost chevron, a cruising green rotor drone and a diving one with a dashed line to Plasma, Flak silo amber with EMP ring and label "EMP 6.0". Every threat distinct by hue + shape.

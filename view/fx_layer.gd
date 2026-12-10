@@ -23,6 +23,8 @@ const LAUNCH_FLASH_LIFE := 0.5
 const DEFLECT_LIFE := 0.25
 const BOSS_BREAK_LIFE := 0.7
 const FINALE_LIFE := 1.6
+const BEAM_LIFE := 0.5
+const BAY_FLASH_LIFE := 0.4
 const COMBO_NAMES: Array[String] = ["", "", "DOUBLE", "TRIPLE"]
 
 
@@ -37,9 +39,11 @@ class Pulse:
 	var text: String = ""
 	## Combo labels: the explosion family they belong to (a newer label replaces an older one).
 	var family: int = -1
+	## BEAM: the other end.
+	var from: Vector2 = Vector2.ZERO
 
 
-enum PulseKind { KILL, MUZZLE, DRY, CITY, SPLIT, HIT, TEXT, RING }
+enum PulseKind { KILL, MUZZLE, DRY, CITY, SPLIT, HIT, TEXT, RING, BEAM }
 
 var _pulses: Array[Pulse] = []
 
@@ -85,6 +89,13 @@ func on_events(events: Array[SimEvent]) -> void:
 					_add_text(e.pos, "+%d" % e.points, POINTS_LIFE, Palette.HUD_TEXT, POINTS_SIZE)
 			SimEvent.Type.BOSS_DEFEATED:
 				_add(e.pos, PulseKind.CITY, BOSS_BREAK_LIFE, Palette.BOSS, 160.0, 0.0)
+			SimEvent.Type.LANCER_BEAM:
+				var lancer := s.find_enemy(e.enemy_id) as SimLancer if s != null else null
+				if lancer != null:
+					_add(e.pos, PulseKind.BEAM, BEAM_LIFE, Palette.BOSS_LANCER, 10.0, 0.0)
+					_pulses[_pulses.size() - 1].from = lancer.tip()
+			SimEvent.Type.BAY_OPEN:
+				_add(e.pos, PulseKind.RING, BAY_FLASH_LIFE, Palette.BOSS_MOTHERSHIP, 48.0, 0.0)
 			SimEvent.Type.FINALE:
 				_add(e.pos, PulseKind.RING, FINALE_LIFE, Palette.BLAST_CORE_A, 420.0, 0.0)
 			SimEvent.Type.CITY_DESTROYED:
@@ -244,6 +255,11 @@ func _draw_pulse(p: Pulse) -> void:
 			for i: int in 6:
 				var dir := Vector2.from_angle(TAU * float(i) / 6.0 + p.spin)
 				draw_line(p.pos + dir * 10.0 * (1.0 + k), p.pos + dir * 18.0 * (1.0 + k), Color(Palette.BLAST_CORE_B, 1.0 - k), 1.5, true)
+		PulseKind.BEAM:
+			var w := p.size * (1.0 - k)
+			draw_line(p.from, p.pos, Color(p.color, 0.35 * (1.0 - k)), w * 2.2, true)
+			draw_line(p.from, p.pos, Color(Palette.BLAST_CORE_A, 1.0 - k), maxf(1.0, w * 0.5), true)
+			draw_circle(p.pos, 40.0 * (0.5 + k), Color(p.color, 0.3 * (1.0 - k)))
 		PulseKind.RING:
 			draw_circle(p.pos, p.size * k, Color(p.color, 0.12 * (1.0 - k)))
 			Neon.circle(self, p.pos, maxf(1.0, p.size * k), Color(p.color, 1.0 - k), 0.8, 48)

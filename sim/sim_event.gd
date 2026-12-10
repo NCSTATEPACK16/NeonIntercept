@@ -34,6 +34,13 @@ enum Type {
 	BOSS_LAUNCH,
 	## A blast touched an immune boss part (no damage): value = part index.
 	BOSS_DEFLECT,
+	## Siege Lancer started charging its beam: city = target.
+	LANCER_CHARGE_START,
+	## Siege Lancer fired: city = target (a CITY_DESTROYED follows if it stood).
+	LANCER_BEAM,
+	## Swarm Mothership bay opened (it launches now) / closed.
+	BAY_OPEN,
+	BAY_CLOSE,
 }
 
 var type: Type = Type.FIRED

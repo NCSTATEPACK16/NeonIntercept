@@ -18,6 +18,7 @@ func test_bot_plays_full_runs() -> void:
 	var rows := PackedStringArray(["seed,skill,wave_reached,victory,ticks,score,cities_left,cities_lost_per_wave,shots,accuracy,replay_ok"])
 	var limit := TICKS_PER_WAVE * Catalog.RUN_WAVES
 	var completed := 0
+	var best_wave := 0
 	for skill: StringName in SKILLS:
 		for i: int in _seed_count():
 			var seed_value := SEED_BASE + i
@@ -28,6 +29,7 @@ func test_bot_plays_full_runs() -> void:
 			expect_true(over, "seed %d reaches GAME_OVER or VICTORY (state %d, wave %d)" % [seed_value, driver.run.state, driver.wave_reached()])
 			if over:
 				completed += 1
+			best_wave = maxi(best_wave, driver.wave_reached())
 			var h := driver.state_hash()
 			var replayed := BotDriver.replay(seed_value, driver.commands, driver.ticks)
 			expect_eq(replayed, h, "seed %d replays to the same state_hash" % seed_value)
@@ -37,6 +39,8 @@ func test_bot_plays_full_runs() -> void:
 				" ".join(driver.cities_lost_per_wave()), s.stats.shots, s.stats.accuracy(), replayed == h])
 			driver.dispose()
 	expect_true(completed >= 1, "at least one full run completes")
+	expect_true(best_wave >= 5, "the bot reaches W5 (Siege Lancer) on at least one seed")
+	expect_true(best_wave >= 10, "the bot reaches W10 (Swarm Mothership) on at least one seed (best W%d)" % best_wave)
 	_write_csv(rows)
 
 

@@ -22,6 +22,14 @@ const ROTOR_SPIN := 14.0
 const CARRIER_HULL: Array[Vector2] = [Vector2(-130.0, -8.0), Vector2(-96.0, -34.0), Vector2(-30.0, -42.0),
 	Vector2(30.0, -42.0), Vector2(96.0, -34.0), Vector2(130.0, -8.0), Vector2(104.0, 16.0), Vector2(44.0, 30.0),
 	Vector2(-44.0, 30.0), Vector2(-104.0, 16.0)]
+const LANCER_BODY: Array[Vector2] = [Vector2(0.0, -88.0), Vector2(13.0, -62.0), Vector2(21.0, -22.0),
+	Vector2(17.0, 28.0), Vector2(9.0, 56.0), Vector2(0.0, 70.0), Vector2(-9.0, 56.0), Vector2(-17.0, 28.0),
+	Vector2(-21.0, -22.0), Vector2(-13.0, -62.0)]
+const MOTHERSHIP_HULL: Array[Vector2] = [Vector2(-152.0, 0.0), Vector2(-122.0, -26.0), Vector2(-52.0, -40.0),
+	Vector2(52.0, -40.0), Vector2(122.0, -26.0), Vector2(152.0, 0.0), Vector2(112.0, 22.0), Vector2(46.0, 36.0),
+	Vector2(-46.0, 36.0), Vector2(-112.0, 22.0)]
+const IRIS_BLADES := 6
+const RIM_LIGHTS := 10
 const SHIELD_GAP := 12.0
 const POD_SIDES := 6
 
@@ -55,6 +63,10 @@ func draw_enemy(e: SimEnemy) -> void:
 			_draw_drone(e as SimDrone)
 		EnemyDef.Kind.CARRIER:
 			_draw_carrier(e as SimCarrier)
+		EnemyDef.Kind.LANCER:
+			_draw_lancer(e as SimLancer)
+		EnemyDef.Kind.MOTHERSHIP:
+			_draw_mothership(e as SimMothership)
 		_:
 			_draw_smoke(e, Palette.ENEMY_ICBM, 1.0)
 			_draw_arrowhead(e.pos, _dir(e), Palette.ENEMY_ICBM, 1.0)
@@ -210,6 +222,109 @@ func _draw_carrier(c: SimCarrier) -> void:
 		for k: int in 6:
 			var a := spin + TAU * float(k) / 6.0
 			Neon.arc(self, at, r, a, a + TAU / 6.0 * 0.7, Color(Palette.CITY_LINE, 0.8), 0.5, 8)
+
+
+## Coral faceted lance pointing down: a front plate at the tip, two flank fins, the core in the
+## middle. While charging, a dashed line to the target city brightens and a ring fills at the tip.
+func _draw_lancer(l: SimLancer) -> void:
+	if l == null:
+		return
+	var color := Palette.BOSS_LANCER
+	var s := sim()
+	if l.is_charging() and s != null and l.target_city >= 0:
+		_draw_charge(l, s.cities[l.target_city].target_point(), color)
+	var body := PackedVector2Array()
+	for v: Vector2 in LANCER_BODY:
+		body.append(l.pos + v)
+	draw_colored_polygon(body, Color(color, 0.2))
+	Neon.closed(self, body, color, 1.0)
+	draw_line(l.pos + LANCER_BODY[0], l.pos + LANCER_BODY[5], Color(color, 0.4), 1.5, true)
+	for k: int in [2, 8]:
+		draw_line(l.pos + LANCER_BODY[k], l.pos + LANCER_BODY[k] * Vector2(-0.2, 1.0) + Vector2(0.0, 30.0), Color(color, 0.3), 1.5, true)
+	var front := l.parts[SimLancer.FRONT]
+	_draw_plate(l.part_pos(front), PackedVector2Array([Vector2(0.0, -14.0), Vector2(15.0, -2.0), Vector2(9.0, 18.0),
+		Vector2(0.0, 26.0), Vector2(-9.0, 18.0), Vector2(-15.0, -2.0)]), front, color)
+	for k: int in [SimLancer.FLANK_LEFT, SimLancer.FLANK_RIGHT]:
+		var p := l.parts[k]
+		var side := signf(p.offset.x)
+		_draw_plate(l.part_pos(p), PackedVector2Array([Vector2(-6.0 * side, -26.0), Vector2(16.0 * side, -6.0),
+			Vector2(12.0 * side, 22.0), Vector2(-6.0 * side, 12.0)]), p, color)
+	var core := l.core()
+	var at := l.part_pos(core)
+	var pulse := 0.5 + 0.5 * sin(anim_time * (4.0 + 10.0 * l.charge_fraction()))
+	var guarded := l.plates_standing() > 0
+	draw_circle(at, core.radius * 0.8, Color(color, 0.25 + 0.2 * pulse))
+	draw_circle(at, core.radius * 0.35, Color(Palette.BLAST_CORE_A, 0.5 + 0.4 * pulse))
+	Neon.circle(self, at, core.radius * 0.8, Color(Palette.CITY_LINE, 0.6) if guarded else color, 0.6, 24)
+	_draw_hp_ticks(at + Vector2(0.0, -core.radius - 16.0), core.hp, core.max_hp, color)
+
+
+func _draw_plate(at: Vector2, shape: PackedVector2Array, p: BossPart, color: Color) -> void:
+	var pts := PackedVector2Array()
+	for v: Vector2 in shape:
+		pts.append(at + v)
+	if p.is_broken():
+		Neon.closed(self, pts, Color(Palette.CITY_DEAD, 0.8), 0.4)
+		var flick := 0.5 + 0.5 * sin(anim_time * 17.0 + at.x)
+		draw_circle(at, 2.0 + 2.0 * flick, Color(Palette.BLAST_CORE_C, 0.5 * flick))
+		return
+	draw_colored_polygon(pts, Color(color, 0.4))
+	Neon.closed(self, pts, Palette.BLAST_CORE_B if p.hp < p.max_hp else color, 0.7)
+	_draw_hp_ticks(at + Vector2(0.0, 2.0), p.hp, p.max_hp, Palette.HUD_TEXT)
+
+
+func _draw_charge(l: SimLancer, city: Vector2, color: Color) -> void:
+	var f := l.charge_fraction()
+	var from := l.tip()
+	var n := 24
+	var crawl := fposmod(anim_time * 3.0, 1.0)
+	for i: int in n:
+		if (i + floori(crawl * 2.0)) % 2 == 0:
+			draw_line(from.lerp(city, float(i) / float(n)), from.lerp(city, float(i + 1) / float(n)),
+				Color(color, 0.25 + 0.6 * f), 1.0 + 3.0 * f, true)
+	Neon.arc(self, from, 12.0, -PI * 0.5, -PI * 0.5 + TAU * f, color, 0.6, 24)
+	var blink := 0.5 + 0.5 * sin(anim_time * (6.0 + 20.0 * f))
+	var b := 30.0
+	for sx: float in [-1.0, 1.0]:
+		var corner := city + Vector2(sx * b, -b * 1.4)
+		draw_polyline(PackedVector2Array([corner + Vector2(-sx * 12.0, 0.0), corner, corner + Vector2(0.0, 12.0)]),
+			Color(color, 0.4 + 0.6 * blink), 2.0, true)
+
+
+## Acid-lime wide hull with blinking rim lights and an iris bay that opens to show the glowing core.
+func _draw_mothership(m: SimMothership) -> void:
+	if m == null:
+		return
+	var color := Palette.BOSS_MOTHERSHIP
+	var hull := PackedVector2Array()
+	for v: Vector2 in MOTHERSHIP_HULL:
+		hull.append(m.pos + v)
+	draw_colored_polygon(hull, Color(color, 0.16))
+	Neon.closed(self, hull, color, 1.0)
+	draw_line(m.pos + Vector2(-140.0, -4.0), m.pos + Vector2(140.0, -4.0), Color(color, 0.3), 1.5, true)
+	for k: int in RIM_LIGHTS:
+		var u := float(k) / float(RIM_LIGHTS - 1)
+		var at := m.pos + Vector2(lerpf(-120.0, 120.0, u), -22.0 + 10.0 * absf(u - 0.5))
+		var on := fposmod(anim_time * 2.0 - u, 1.0) < 0.3
+		draw_circle(at, 2.5, Color(color, 0.95 if on else 0.3))
+	var bay := m.core()
+	var c := m.part_pos(bay)
+	var f := m.bay_open_fraction()
+	draw_circle(c, bay.radius, Color(Palette.BG_TOP, 0.9))
+	if f > 0.0:
+		var pulse := 0.5 + 0.5 * sin(anim_time * 12.0)
+		draw_circle(c, bay.radius * 0.9 * f, Color(color, 0.35 + 0.25 * pulse))
+		draw_circle(c, bay.radius * 0.4 * f, Color(Palette.BLAST_CORE_A, 0.8))
+	for k: int in IRIS_BLADES:
+		var a0 := TAU * float(k) / float(IRIS_BLADES) + anim_time * 0.4
+		var a1 := a0 + TAU / float(IRIS_BLADES)
+		var inner := bay.radius * f
+		var tip_pt := c + Vector2.from_angle((a0 + a1) * 0.5 + 0.5) * inner
+		var blade := PackedVector2Array([c + Vector2.from_angle(a0) * bay.radius, c + Vector2.from_angle(a1) * bay.radius, tip_pt])
+		draw_colored_polygon(blade, Color(color, 0.22))
+		draw_polyline(blade, Color(color, 0.7), 1.2, true)
+	Neon.circle(self, c, bay.radius, color, 0.8, 32)
+	_draw_hp_ticks(c + Vector2(0.0, bay.radius + 9.0), bay.hp, bay.max_hp, color)
 
 
 func _draw_pod(c: SimCarrier, p: BossPart, color: Color) -> void:

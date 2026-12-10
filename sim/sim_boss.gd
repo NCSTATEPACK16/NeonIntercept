@@ -69,6 +69,12 @@ func aim_offset() -> Vector2:
 	return p.offset if p != null else Vector2.ZERO
 
 
+## Could a blast arriving `ticks` from now damage the aim part? (The Mothership's bay must be open.)
+func damageable_in(_ticks: int) -> bool:
+	var p := aim_part()
+	return p != null and not p.is_broken() and is_vulnerable(parts.find(p))
+
+
 ## Called by BattleSim after any part took damage.
 func on_damaged(_sim: BattleSim, _part_index: int) -> void:
 	pass

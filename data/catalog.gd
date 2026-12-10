@@ -115,6 +115,25 @@ const CARRIER_LAUNCH_MIN := 4.0
 const CARRIER_LAUNCH_MAX := 6.0
 const CARRIER_MIRV_CHANCE := 0.5
 const CARRIER_DRONES_PER_LAUNCH := 2
+const LANCER_HOLD_Y := 420.0
+const LANCER_FRONT_HP := 3
+const LANCER_FLANK_HP := 2
+const LANCER_PLATE_POINTS := 300
+const LANCER_PLATE_RADIUS := 15.0
+const LANCER_FRONT_OFFSET := Vector2(0.0, 44.0)
+## The right flank; the left one mirrors it.
+const LANCER_FLANK_OFFSET := Vector2(30.0, -4.0)
+const LANCER_TIP_OFFSET := Vector2(0.0, 66.0)
+const LANCER_CHARGE_SECONDS := 6.0
+const MOTHERSHIP_Y := 140.0
+const MOTHERSHIP_HALF_WIDTH := 160.0
+const MOTHERSHIP_BAY_OFFSET := Vector2(0.0, 18.0)
+const MOTHERSHIP_BAY_CLOSED_SECONDS := 3.4
+const MOTHERSHIP_BAY_OPEN_SECONDS := 1.6
+## Iris open/close animation length (view only).
+const MOTHERSHIP_IRIS_TICKS := 12
+const MOTHERSHIP_DRONES_PER_LAUNCH := 3
+const MOTHERSHIP_GLIDERS_PER_LAUNCH := 2
 ## Launched drones drop this far either side of the launcher.
 const LAUNCH_SIDE_OFFSET := 40.0
 
@@ -171,10 +190,24 @@ static func carrier() -> EnemyDef:
 		CARRIER_SLOT + BOSS_CYCLE, 0.0, 0.0)
 
 
-## The boss for `wave`, or null. Bosses join the table as they are built (S2.5/S2.6); until then
-## their waves run as normal waves.
+## Siege Lancer: the stats are the core's (hp 4, radius 22, 1500 points); plates are constants above.
+static func lancer() -> EnemyDef:
+	return _enemy(&"lancer", "SIEGE LANCER", EnemyDef.Kind.LANCER, 4, 22.0, 18.0, 1500, 0, LANCER_SLOT, 0.0, 0.0)
+
+
+## Swarm Mothership: the core is the bay (hp 8, radius 26, 3000 points).
+static func mothership() -> EnemyDef:
+	return _enemy(&"mothership", "SWARM MOTHERSHIP", EnemyDef.Kind.MOTHERSHIP, 8, 26.0, 26.0, 3000, 0,
+		MOTHERSHIP_SLOT, 0.0, 0.0)
+
+
+## The boss for `wave` (W5 Lancer, W10 Mothership, W15 Carrier; endless repeats on wave mod 15).
 static func boss_for_wave(wave: int) -> EnemyDef:
 	match boss_slot(wave):
+		LANCER_SLOT:
+			return lancer()
+		MOTHERSHIP_SLOT:
+			return mothership()
 		CARRIER_SLOT:
 			return carrier()
 	return null

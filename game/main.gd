@@ -170,43 +170,57 @@ func _qa_bestiary() -> void:
 	var s := run.sim
 	s.wave = 6
 	run.wave_number = 6
-	_qa_place(s, Catalog.icbm(), Vector2(170.0, 520.0), SimEnemy.TargetKind.CITY, 1, 0.0)
-	_qa_place(s, Catalog.mirv(), Vector2(430.0, 300.0), SimEnemy.TargetKind.CITY, 3, 486.0)
-	for city: int in [0, 2, 4]:
-		_qa_place(s, Catalog.mirv_child(), Vector2(760.0, 560.0), SimEnemy.TargetKind.CITY, city, 0.0, 120.0)
-	_qa_place(s, Catalog.bunker(), Vector2(1080.0, 420.0), SimEnemy.TargetKind.BATTERY, 2, 0.0)
-	var cracked := _qa_place(s, Catalog.bunker(), Vector2(1260.0, 640.0), SimEnemy.TargetKind.CITY, 5, 1.0)
+	_qa_place(s, Catalog.icbm(), Vector2(150.0, 600.0), SimEnemy.TargetKind.CITY, 1, 0.0)
+	_qa_place(s, Catalog.mirv(), Vector2(480.0, 400.0), SimEnemy.TargetKind.CITY, 3, 486.0)
+	for city: int in [0, 1, 2]:
+		_qa_place(s, Catalog.mirv_child(), Vector2(330.0, 640.0), SimEnemy.TargetKind.CITY, city, 0.0, 110.0)
+	_qa_place(s, Catalog.bunker(), Vector2(1020.0, 520.0), SimEnemy.TargetKind.BATTERY, 2, 0.0)
+	var cracked := _qa_place(s, Catalog.bunker(), Vector2(1290.0, 700.0), SimEnemy.TargetKind.CITY, 5, 1.0)
 	cracked.hp = 1
-	var glider := _qa_place(s, Catalog.stealth(), Vector2(600.0, 250.0), SimEnemy.TargetKind.CITY, 4, 300.0) as SimGlider
+	var glider := _qa_place(s, Catalog.stealth(), Vector2(900.0, 300.0), SimEnemy.TargetKind.CITY, 4, 300.0) as SimGlider
 	glider.u = 0.3
 	glider.pos = glider.point_at(glider.u)
-	var ghost := _qa_place(s, Catalog.stealth(), Vector2(960.0, 640.0), SimEnemy.TargetKind.CITY, 3, -260.0) as SimGlider
+	var ghost := _qa_place(s, Catalog.stealth(), Vector2(1100.0, 760.0), SimEnemy.TargetKind.CITY, 3, -260.0) as SimGlider
 	ghost.age_ticks = SimGlider.cycle_ticks() - 3
 	ghost.u = 0.7
 	ghost.pos = ghost.point_at(ghost.u)
-	var cruiser := s.spawn_enemy(Catalog.emp_drone(), Catalog.FIELD_SIZE.x + 20.0, SimEnemy.TargetKind.BATTERY, -1, 200.0) as SimDrone
-	cruiser.cruise_x = 880.0
-	cruiser.pos = Vector2(880.0, 200.0)
+	var cruiser := s.spawn_enemy(Catalog.emp_drone(), Catalog.FIELD_SIZE.x + 20.0, SimEnemy.TargetKind.BATTERY, -1, 280.0) as SimDrone
+	cruiser.cruise_x = 1260.0
+	cruiser.pos = Vector2(1260.0, 280.0)
 	cruiser.speed = 0.0
 	var diver := s.spawn_enemy(Catalog.emp_drone(), -20.0, SimEnemy.TargetKind.BATTERY, -1, 220.0) as SimDrone
 	diver.diving = true
-	diver.target_index = 1
-	diver.target_point = s.batteries[1].launch_point()
-	diver.pos = Vector2(722.0, 520.0)
+	diver.target_index = 0
+	diver.target_point = s.batteries[0].launch_point()
+	diver.pos = Vector2(142.0, 760.0)
 	diver.dive_speed = 0.0
 	s.apply_emp(0)
-	var carrier := s.spawn_enemy(Catalog.carrier(), 1060.0, SimEnemy.TargetKind.CITY, -1, 1.0) as SimCarrier
-	carrier.pos = Vector2(1060.0, 120.0)
+	var carrier := s.spawn_enemy(Catalog.carrier(), 1100.0, SimEnemy.TargetKind.CITY, -1, 1.0) as SimCarrier
+	carrier.pos = Vector2(1100.0, 110.0)
 	carrier.entering = false
 	carrier.speed = 0.0
 	carrier.launch_ticks = 1_000_000
 	carrier.parts[2].hp = 0
 	carrier.parts[0].hp = 1
+	var mother := s.spawn_enemy(Catalog.mothership(), 330.0, SimEnemy.TargetKind.CITY, -1, 1.0) as SimMothership
+	mother.pos = Vector2(330.0, 150.0)
+	mother.entering = false
+	mother.speed = 0.0
+	mother.cycle_tick = SimMothership.closed_ticks() + 30
+	mother.bay_open = true
+	var lancer := s.spawn_enemy(Catalog.lancer(), 700.0, SimEnemy.TargetKind.CITY, -1, 1.0) as SimLancer
+	lancer.pos = Vector2(700.0, 420.0)
+	lancer.holding = true
+	lancer.target_city = 4
+	lancer.charge_ticks = roundi(float(SimLancer.charge_total_ticks()) * 0.6)
+	lancer.parts[SimLancer.FRONT].hp = 0
+	lancer.parts[SimLancer.FLANK_LEFT].hp = 1
 	fx.on_events(s.drain_events())
 	var split := SimEvent.new(SimEvent.Type.MIRV_SPLIT, s.tick)
-	split.pos = Vector2(760.0, 560.0)
+	split.pos = Vector2(330.0, 640.0)
 	fx.on_events([split] as Array[SimEvent])
 	run.advance_ticks(1)
+	s.drain_events()
 	run.auto_step = false
 
 

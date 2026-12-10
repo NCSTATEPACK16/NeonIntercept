@@ -47,6 +47,9 @@ func think(sim: BattleSim) -> Array[FireCommand]:
 			continue
 		if int(_covered.get(e.id, -1)) >= sim.tick or not worth_shooting(sim, e):
 			continue
+		var boss := e as SimBoss
+		if boss != null and not _boss_window(sim, boss):
+			continue
 		var r := rank(e)
 		if r < best_rank:
 			best_rank = r
@@ -80,10 +83,21 @@ func worth_shooting(sim: BattleSim, e: SimEnemy) -> bool:
 ## Lower is more urgent.
 func rank(e: SimEnemy) -> float:
 	if e.def.is_boss():
-		return BOSS_RANK_TICKS
+		return minf(BOSS_RANK_TICKS, e.ticks_to_impact(BattleSim.DT))
 	if skill.priority == BotSkillDef.Priority.NEAREST:
 		return Catalog.SKY_BOTTOM_Y - e.pos.y
 	return e.ticks_to_impact(BattleSim.DT)
+
+
+## True when a shot fired now would land while the boss can be damaged.
+func _boss_window(sim: BattleSim, boss: SimBoss) -> bool:
+	var battery := pick_battery(sim, boss)
+	if battery < 0:
+		return false
+	var def := sim.batteries[battery].def
+	var at := boss.pos + boss.aim_offset()
+	var flight := roundi(sim.batteries[battery].launch_point().distance_to(at) / def.speed / BattleSim.DT)
+	return boss.damageable_in(flight + roundi(def.grow * 0.5 / BattleSim.DT))
 
 
 func pick_battery(sim: BattleSim, e: SimEnemy) -> int:

@@ -180,6 +180,10 @@ func _make_boss(def: EnemyDef, start: Vector2) -> SimBoss:
 	match def.kind:
 		EnemyDef.Kind.CARRIER:
 			return SimCarrier.new(_take_id(), def, start, 1.0)
+		EnemyDef.Kind.LANCER:
+			return SimLancer.new(_take_id(), def, start, 1.0)
+		EnemyDef.Kind.MOTHERSHIP:
+			return SimMothership.new(_take_id(), def, start, 1.0)
 	return SimBoss.new(_take_id(), def, start, 1.0)
 
 
@@ -467,20 +471,26 @@ func _impact(enemy: SimEnemy) -> void:
 	var e := _emit(SimEvent.Type.IMPACT, enemy.target_point)
 	e.enemy_id = enemy.id
 	if enemy.target_kind == SimEnemy.TargetKind.CITY:
-		var city := cities[enemy.target_index]
-		e.city = city.index
-		if city.alive:
-			city.alive = false
-			wave_perfect = false
-			var cd := _emit(SimEvent.Type.CITY_DESTROYED, city.target_point())
-			cd.city = city.index
-			if cities_alive() == 0 and not game_over:
-				game_over = true
-				wave_active = false
-				_emit(SimEvent.Type.GAME_OVER)
+		e.city = enemy.target_index
+		strike_city(enemy.target_index)
 	else:
 		e.battery = enemy.target_index
 		set_battery_offline(enemy.target_index)
+
+
+## A warhead or a beam reaches a city: it is destroyed if it stood (shields arrive in S3).
+func strike_city(index: int) -> void:
+	var city := cities[index]
+	if not city.alive:
+		return
+	city.alive = false
+	wave_perfect = false
+	var cd := _emit(SimEvent.Type.CITY_DESTROYED, city.target_point())
+	cd.city = city.index
+	if cities_alive() == 0 and not game_over:
+		game_over = true
+		wave_active = false
+		_emit(SimEvent.Type.GAME_OVER)
 
 
 func _advance_explosions() -> void:
