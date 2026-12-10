@@ -3,8 +3,8 @@ _Rolling handoff note. Rewrite the sections each turn and keep it under 120 line
 
 ## Now
 - Session: S1 (FIRST LIGHT)
-- Turn: 4
-- Active milestone: S1.5 (S1.1–S1.4 done)
+- Turn: 5
+- Active milestone: S1.6 (S1.1–S1.5 done)
 - Last verify: NEON_VERIFY PASS session=S1 gates=G0..G7 skipped=none
 - Host: cloud (S1–S4, `NeonIntercept` environment) · Mac (S5)
 - Branch: s1-first-light (pushed, upstream set)
@@ -12,7 +12,8 @@ _Rolling handoff note. Rewrite the sections each turn and keep it under 120 line
 - Machine: Linux x86_64 · Godot 4.7.2.stable.official.ed1daf0bf · node v22.23.5 · Xvfb :99 (llvmpipe)
 
 ## Next
-1. S1.5: acceptance test `tests/acceptance/test_core_loop.gd` (touch-armed batteries, intercepts, scripted city hits, GAME_OVER + WebHooks state, one-touch-one-shot, two indices two shots).
+1. S1.6: ship check. Smoke shots come from sim FIRED (already true), README local-run section, iOS preset check, final verify.
+- S1.5 built: `tests/acceptance/test_core_loop.gd` (3 tests); WebHooks mirrors its last values in static vars for native tests. Headless window is square (viewport 1440x1440): tests must convert world → window px via `get_viewport().get_final_transform()` before `Input.parse_input_event`.
 - S1.4 built: Main.tscn (RunController, World/{Backdrop,Terrain,Structures,Entities,Fx,Reticle}, Camera, HUD/Hud/{Score,Wave,Banner,Hint}); `view/` Palette, Neon, CitySkyline, layers; `game/` RunController (fixed step, PLAYING/WAVE_CLEAR/GAME_OVER, restart), InputBootstrap, PlayfieldLayout; `platform/safe_area.gd`; `ui/hud.gd`; `tests/unit/test_layout.gd`.
 - S1.3 built: `game/battery_selector.gd` (arming, silo tap targets), `tests/unit/test_batteries.gd` (9 tests).
 - S1.2 built: `sim/` (BattleSim, SimEvent, FireCommand, SimBattery/City/Enemy/Interceptor/Explosion, SimSpawn, BasicSpawner), `data/` (WeaponDef, EnemyDef, Catalog). Rail control point sits 72 % along the chord at 18 % perpendicular, which gives both DESIGN numbers (±14° launch, 18 % offset).
