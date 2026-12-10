@@ -13,6 +13,12 @@ const MIRV_CLUSTER := 11.0
 const MIRV_SPIN := 1.6
 const CHILD_SCALE := 0.85
 const BUNKER_SIZE := 18.0
+const GLIDER_SPAN := 17.0
+const GLIDER_LEN := 12.0
+const GLIDER_TRAIL_SAMPLES := 18
+const DRONE_SIZE := 13.0
+const ROTOR_RADIUS := 9.0
+const ROTOR_SPIN := 14.0
 
 
 func _ready() -> void:
@@ -38,6 +44,10 @@ func draw_enemy(e: SimEnemy) -> void:
 			_draw_arrowhead(e.pos, _dir(e), Palette.ENEMY_MIRV, CHILD_SCALE)
 		EnemyDef.Kind.BUNKER:
 			_draw_bunker(e)
+		EnemyDef.Kind.STEALTH:
+			_draw_glider(e as SimGlider)
+		EnemyDef.Kind.EMP_DRONE:
+			_draw_drone(e as SimDrone)
 		_:
 			_draw_smoke(e, Palette.ENEMY_ICBM, 1.0)
 			_draw_arrowhead(e.pos, _dir(e), Palette.ENEMY_ICBM, 1.0)
@@ -104,6 +114,61 @@ func _draw_bunker(e: SimEnemy) -> void:
 			draw_polyline(PackedVector2Array([a, mid, e.pos]), Color(crack, 0.85), 1.5, true)
 		var flick := 0.5 + 0.5 * sin(anim_time * 23.0 + float(e.id))
 		draw_circle(e.pos - dir * BUNKER_SIZE, 2.0 + 2.0 * flick, Color(crack, 0.6 * flick))
+
+
+## Grey chevron on a faint curved vapour trail. Off radar it vanishes, except for a flickering
+## shimmer in the last 0.2 s before it reappears.
+func _draw_glider(g: SimGlider) -> void:
+	if g == null:
+		return
+	var color := Palette.ENEMY_STEALTH
+	var dir := _dir(g)
+	var perp := dir.orthogonal()
+	var chevron := PackedVector2Array([g.pos - dir * GLIDER_LEN * 0.6 + perp * GLIDER_SPAN, g.pos + dir * GLIDER_LEN,
+		g.pos - dir * GLIDER_LEN * 0.6 - perp * GLIDER_SPAN, g.pos - dir * GLIDER_LEN * 0.1])
+	if g.is_visible():
+		var pts := PackedVector2Array()
+		for i: int in GLIDER_TRAIL_SAMPLES + 1:
+			pts.append(g.point_at(g.u * float(i) / float(GLIDER_TRAIL_SAMPLES)))
+		Neon.trail(self, pts, Color(color, 0.35), 4.0)
+		draw_colored_polygon(chevron, Color(color, 0.3))
+		Neon.closed(self, chevron, color, 0.8)
+		draw_circle(g.pos + dir * 2.0, 2.0, Color(Palette.HUD_TEXT, 0.9))
+	elif g.is_shimmering():
+		var flick := 0.5 + 0.5 * sin(anim_time * 40.0 + float(g.id))
+		var jitter := perp * sin(anim_time * 63.0) * 2.0
+		var ghost := PackedVector2Array()
+		for p: Vector2 in chevron:
+			ghost.append(p + jitter)
+		Neon.closed(self, ghost, Color(color, 0.25 + 0.3 * flick), 0.5)
+
+
+## Green diamond with two spinning rotor arcs; a dashed line to its silo once it dives.
+func _draw_drone(d: SimDrone) -> void:
+	if d == null:
+		return
+	var color := Palette.ENEMY_EMP
+	var diamond := PackedVector2Array([d.pos + Vector2(0.0, -DRONE_SIZE), d.pos + Vector2(DRONE_SIZE, 0.0),
+		d.pos + Vector2(0.0, DRONE_SIZE), d.pos + Vector2(-DRONE_SIZE, 0.0)])
+	draw_colored_polygon(diamond, Color(color, 0.25))
+	Neon.closed(self, diamond, color, 0.8)
+	draw_circle(d.pos, 3.0, Color(Palette.BLAST_CORE_A, 0.9))
+	var spin := anim_time * ROTOR_SPIN + float(d.id)
+	for side: float in [-1.0, 1.0]:
+		var hub := d.pos + Vector2(side * (DRONE_SIZE + ROTOR_RADIUS * 0.6), -DRONE_SIZE * 0.6)
+		Neon.arc(self, hub, ROTOR_RADIUS, spin * side, spin * side + PI * 0.7, color, 0.45, 10)
+		Neon.arc(self, hub, ROTOR_RADIUS, spin * side + PI, spin * side + PI * 1.7, color, 0.45, 10)
+	if d.diving:
+		var to := d.target_point
+		var n := 12
+		for i: int in n:
+			if i % 2 == 0:
+				var a := d.pos.lerp(to, float(i) / float(n))
+				var b := d.pos.lerp(to, float(i + 1) / float(n))
+				draw_line(a, b, Color(color, 0.35), 1.5, true)
+	else:
+		var tail := d.pos - Vector2(d.direction, 0.0) * 46.0
+		draw_line(tail, d.pos - Vector2(d.direction, 0.0) * DRONE_SIZE, Color(color, 0.25), 3.0, true)
 
 
 func _draw_interceptor(s: BattleSim, it: SimInterceptor) -> void:

@@ -173,6 +173,24 @@ func _qa_bestiary() -> void:
 	_qa_place(s, Catalog.bunker(), Vector2(1080.0, 420.0), SimEnemy.TargetKind.BATTERY, 2, 0.0)
 	var cracked := _qa_place(s, Catalog.bunker(), Vector2(1260.0, 640.0), SimEnemy.TargetKind.CITY, 5, 1.0)
 	cracked.hp = 1
+	var glider := _qa_place(s, Catalog.stealth(), Vector2(600.0, 250.0), SimEnemy.TargetKind.CITY, 4, 300.0) as SimGlider
+	glider.u = 0.3
+	glider.pos = glider.point_at(glider.u)
+	var ghost := _qa_place(s, Catalog.stealth(), Vector2(960.0, 640.0), SimEnemy.TargetKind.CITY, 3, -260.0) as SimGlider
+	ghost.age_ticks = SimGlider.cycle_ticks() - 3
+	ghost.u = 0.7
+	ghost.pos = ghost.point_at(ghost.u)
+	var cruiser := s.spawn_enemy(Catalog.emp_drone(), Catalog.FIELD_SIZE.x + 20.0, SimEnemy.TargetKind.BATTERY, -1, 200.0) as SimDrone
+	cruiser.cruise_x = 880.0
+	cruiser.pos = Vector2(880.0, 200.0)
+	cruiser.speed = 0.0
+	var diver := s.spawn_enemy(Catalog.emp_drone(), -20.0, SimEnemy.TargetKind.BATTERY, -1, 220.0) as SimDrone
+	diver.diving = true
+	diver.target_index = 1
+	diver.target_point = s.batteries[1].launch_point()
+	diver.pos = Vector2(722.0, 520.0)
+	diver.dive_speed = 0.0
+	s.apply_emp(0)
 	fx.on_events(s.drain_events())
 	var split := SimEvent.new(SimEvent.Type.MIRV_SPLIT, s.tick)
 	split.pos = Vector2(760.0, 560.0)

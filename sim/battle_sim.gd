@@ -116,10 +116,6 @@ func spawns_remaining() -> int:
 
 
 func spawn_enemy(def: EnemyDef, x: float, kind: SimEnemy.TargetKind, target_index: int, aux: float = 0.0) -> SimEnemy:
-	if target_index < 0:
-		# Placeholder until the EMP Drone's own behaviour (S2.3): head for the nearest battery.
-		kind = SimEnemy.TargetKind.BATTERY
-		target_index = 0 if x < Catalog.FIELD_SIZE.x * 0.5 else batteries.size() - 1
 	var enemy := spawn_enemy_at(def, Vector2(x, Catalog.SPAWN_Y), kind, target_index, aux)
 	enemies.append(enemy)
 	return enemy
@@ -133,7 +129,8 @@ func spawn_enemy_at(def: EnemyDef, start: Vector2, kind: SimEnemy.TargetKind, ta
 	enemy.aux = aux
 	enemy.target_kind = kind
 	enemy.target_index = target_index
-	enemy.target_point = target_point_of(kind, target_index)
+	if target_index >= 0:
+		enemy.target_point = target_point_of(kind, target_index)
 	enemy.setup()
 	var e := _emit(SimEvent.Type.ENEMY_SPAWNED, enemy.pos)
 	e.enemy_id = enemy.id
@@ -148,6 +145,10 @@ func _make_enemy(def: EnemyDef, start: Vector2) -> SimEnemy:
 			return SimMirv.new(_take_id(), def, start, scale)
 		EnemyDef.Kind.BUNKER:
 			return SimBunker.new(_take_id(), def, start, scale)
+		EnemyDef.Kind.STEALTH:
+			return SimGlider.new(_take_id(), def, start, scale)
+		EnemyDef.Kind.EMP_DRONE:
+			return SimDrone.new(_take_id(), def, start, scale)
 	return SimEnemy.new(_take_id(), def, start, scale)
 
 
@@ -401,6 +402,13 @@ func mirv_targets(from: Vector2) -> Array[Vector2i]:
 
 
 func _impact(enemy: SimEnemy) -> void:
+	if enemy.def.kind == EnemyDef.Kind.EMP_DRONE:
+		# A drone reaching its silo is consumed and disables it (no blast, no crater).
+		var arrived := _emit(SimEvent.Type.DRONE_ARRIVED, enemy.target_point)
+		arrived.enemy_id = enemy.id
+		arrived.battery = enemy.target_index
+		apply_emp(enemy.target_index)
+		return
 	add_explosion(enemy.target_point, Catalog.IMPACT_RADIUS, Catalog.IMPACT_GROW, Catalog.IMPACT_HOLD,
 		Catalog.IMPACT_FADE, 0, 0, -1, 1.0, false)
 	var e := _emit(SimEvent.Type.IMPACT, enemy.target_point)

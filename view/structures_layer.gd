@@ -2,6 +2,8 @@ class_name StructuresLayer
 extends ViewLayer
 ## Cities (procedural skylines) and silos with ammo racks, reload arcs, arming bracket and state.
 
+const EMP_SPARKS := 4
+const EMP_SPARK_RATE := 14.0
 const PIP_SIZE := Vector2(6.0, 10.0)
 const PIP_GAP := 9.0
 ## Racks up to this many pips in one row; bigger magazines split evenly over two rows.
@@ -97,6 +99,7 @@ func _draw_silo(s: BattleSim, b: SimBattery) -> void:
 		var left := float(b.emp_ticks) / (Catalog.EMP_DISABLE_SECONDS / BattleSim.DT)
 		Neon.arc(self, Vector2(x, SILO_BASE_Y - 8.0), RELOAD_RADIUS + 6.0, -PI * 0.5, -PI * 0.5 + TAU * left,
 			Palette.SILO_EMP, 0.6, 32)
+		_draw_emp_sparks(x)
 	if run != null and run.selector.armed == b.index:
 		_draw_bracket(x, Palette.battery_color(b.def.kind))
 	_draw_pips(b)
@@ -155,3 +158,16 @@ func _draw_label(s: BattleSim, b: SimBattery, color: Color) -> void:
 		text = "%s  ·  %s" % [text, state]
 	draw_string(font, Vector2(b.x() - 120.0, LABEL_Y), text, HORIZONTAL_ALIGNMENT_CENTER, 240.0, LABEL_SIZE,
 		Color(state_color, 0.9))
+
+
+## Crackling amber sparks jumping around a disabled silo (EMP Drone hit).
+func _draw_emp_sparks(x: float) -> void:
+	var frame := floori(anim_time * EMP_SPARK_RATE)
+	for k: int in EMP_SPARKS:
+		var h := hash([frame, k, x])
+		var a := float(h % 628) / 100.0
+		var r := 18.0 + float((h >> 10) % 22)
+		var c := Vector2(x, SILO_BASE_Y - 14.0) + Vector2.from_angle(a) * r
+		var mid := c + Vector2.from_angle(a + 1.7) * 6.0
+		var end := mid + Vector2.from_angle(a - 0.9) * 7.0
+		draw_polyline(PackedVector2Array([c, mid, end]), Color(Palette.SILO_EMP, 0.9), 1.5, true)

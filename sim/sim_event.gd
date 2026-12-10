@@ -20,6 +20,8 @@ enum Type {
 	MIRV_SPLIT,
 	## An enemy left the field without effect (e.g. an EMP Drone with no target).
 	ENEMY_EXITED,
+	## An EMP Drone reached its battery (battery = which; a BATTERY_EMP follows).
+	DRONE_ARRIVED,
 }
 
 var type: Type = Type.FIRED

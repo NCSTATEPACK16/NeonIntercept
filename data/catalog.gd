@@ -14,6 +14,8 @@ const GROUND_Y := 1080.0
 ## Lowest point an interceptor may be aimed at (just above the silos).
 const AIM_FLOOR_Y := 930.0
 const CITY_XS: Array[float] = [300.0, 420.0, 540.0, 900.0, 1020.0, 1140.0]
+## Silo centres: Flak, Plasma, Rail.
+const BATTERY_XS: Array[float] = [140.0, 720.0, 1300.0]
 const CITY_HALF_WIDTH := 46.0
 const SILO_HALF_WIDTH := 44.0
 ## Silo tap target (arms the battery): ≥ 88 logical px wide and tall (DESIGN §1).
@@ -88,11 +90,11 @@ const BUNKER_WOBBLE_PERIOD := 2.4
 
 static func weapons() -> Array[WeaponDef]:
 	var out: Array[WeaponDef] = []
-	out.append(_weapon(&"flak", "RAPID FLAK", WeaponDef.Kind.FLAK, 1, 140.0, 14, 0.22, 1500.0, 64.0,
+	out.append(_weapon(&"flak", "RAPID FLAK", WeaponDef.Kind.FLAK, 1, BATTERY_XS[0], 14, 0.22, 1500.0, 64.0,
 		0.25, 0.15, 0.35, 1, 1, 1.0))
-	out.append(_weapon(&"plasma", "PLASMA NOVA", WeaponDef.Kind.PLASMA, 2, 720.0, 6, 1.10, 560.0, 118.0,
+	out.append(_weapon(&"plasma", "PLASMA NOVA", WeaponDef.Kind.PLASMA, 2, BATTERY_XS[1], 6, 1.10, 560.0, 118.0,
 		0.30, 1.40, 0.40, 2, 1, 1.0))
-	var rail := _weapon(&"rail", "TWIN-RAIL", WeaponDef.Kind.RAIL, 3, 1300.0, 8, 0.55, 1150.0, 40.0,
+	var rail := _weapon(&"rail", "TWIN-RAIL", WeaponDef.Kind.RAIL, 3, BATTERY_XS[2], 8, 0.55, 1150.0, 40.0,
 		0.18, 0.10, 0.25, 1, 2, 1.5)
 	rail.rail_launch_angle_deg = RAIL_LAUNCH_ANGLE_DEG
 	rail.rail_ctrl_offset = RAIL_CTRL_OFFSET

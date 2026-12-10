@@ -102,8 +102,10 @@
         {
           "id": "S2.3",
           "title": "Stealth Glider + EMP Drone",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T21:55Z after: NEON_VERIFY PASS session=S2 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=22s"
+          ]
         },
         {
           "id": "S2.4",
