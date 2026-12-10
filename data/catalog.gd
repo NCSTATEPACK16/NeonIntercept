@@ -46,7 +46,10 @@ const RUN_WAVES := 15
 const WAVE_INTRO_SECONDS := 1.5
 const FIRST_SALVO_DELAY := 0.5
 const SALVO_SPREAD_SECONDS := 0.35
-const WAVE_CLEAR_SECONDS := 2.5
+const WAVE_CLEAR_SECONDS := 1.0
+const TALLY_SECONDS := 2.0
+## The draft screen arrives in S3; until then DRAFT shows briefly and auto-continues.
+const DRAFT_PLACEHOLDER_SECONDS := 0.5
 const RETRY_DELAY_SECONDS := 1.0
 ## Boss waves spend this share of B(w) on escorts (DESIGN §7).
 const BOSS_ESCORT_SHARE := 0.6
@@ -93,6 +96,27 @@ const STEALTH_CTRL_MIN := 0.15
 const STEALTH_CTRL_MAX := 0.30
 const BUNKER_WOBBLE_AMPLITUDE := 6.0
 const BUNKER_WOBBLE_PERIOD := 2.4
+
+# ---------------------------------------------------------------- bosses (DESIGN §6/§7)
+## Bosses enter from above the top edge at this speed until they reach their working line.
+const BOSS_SPAWN_Y := -90.0
+const BOSS_ENTRY_SPEED := 60.0
+## Endless: boss part HP ×(1 + 0.5·cycle), cycle = ⌊(wave − 1) / 15⌋.
+const BOSS_HP_PER_CYCLE := 0.5
+const CARRIER_Y := 90.0
+const CARRIER_HALF_WIDTH := 130.0
+const CARRIER_POD_XS: Array[float] = [-72.0, 0.0, 72.0]
+const CARRIER_POD_Y := 22.0
+const CARRIER_POD_RADIUS := 16.0
+const CARRIER_POD_HP := 2
+const CARRIER_POD_POINTS := 500
+const CARRIER_CORE_RADIUS := 24.0
+const CARRIER_LAUNCH_MIN := 4.0
+const CARRIER_LAUNCH_MAX := 6.0
+const CARRIER_MIRV_CHANCE := 0.5
+const CARRIER_DRONES_PER_LAUNCH := 2
+## Launched drones drop this far either side of the launcher.
+const LAUNCH_SIDE_OFFSET := 40.0
 
 
 static func weapons() -> Array[WeaponDef]:
@@ -141,10 +165,25 @@ static func threat_roster() -> Array[EnemyDef]:
 	return out
 
 
+## Orbital Carrier: the stats are the core's (hp 6, 2500 points); pods are in the constants above.
+static func carrier() -> EnemyDef:
+	return _enemy(&"carrier", "ORBITAL CARRIER", EnemyDef.Kind.CARRIER, 6, CARRIER_CORE_RADIUS, 30.0, 2500, 0,
+		CARRIER_SLOT + BOSS_CYCLE, 0.0, 0.0)
+
+
 ## The boss for `wave`, or null. Bosses join the table as they are built (S2.5/S2.6); until then
 ## their waves run as normal waves.
-static func boss_for_wave(_wave: int) -> EnemyDef:
+static func boss_for_wave(wave: int) -> EnemyDef:
+	match boss_slot(wave):
+		CARRIER_SLOT:
+			return carrier()
 	return null
+
+
+static func boss_hp_scale(wave: int) -> float:
+	@warning_ignore("integer_division")
+	var cycle := (maxi(wave, 1) - 1) / BOSS_CYCLE
+	return 1.0 + BOSS_HP_PER_CYCLE * float(cycle)
 
 
 static func boss_slot(wave: int) -> int:

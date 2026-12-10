@@ -19,6 +19,11 @@ const GLIDER_TRAIL_SAMPLES := 18
 const DRONE_SIZE := 13.0
 const ROTOR_RADIUS := 9.0
 const ROTOR_SPIN := 14.0
+const CARRIER_HULL: Array[Vector2] = [Vector2(-130.0, -8.0), Vector2(-96.0, -34.0), Vector2(-30.0, -42.0),
+	Vector2(30.0, -42.0), Vector2(96.0, -34.0), Vector2(130.0, -8.0), Vector2(104.0, 16.0), Vector2(44.0, 30.0),
+	Vector2(-44.0, 30.0), Vector2(-104.0, 16.0)]
+const SHIELD_GAP := 12.0
+const POD_SIDES := 6
 
 
 func _ready() -> void:
@@ -48,6 +53,8 @@ func draw_enemy(e: SimEnemy) -> void:
 			_draw_glider(e as SimGlider)
 		EnemyDef.Kind.EMP_DRONE:
 			_draw_drone(e as SimDrone)
+		EnemyDef.Kind.CARRIER:
+			_draw_carrier(e as SimCarrier)
 		_:
 			_draw_smoke(e, Palette.ENEMY_ICBM, 1.0)
 			_draw_arrowhead(e.pos, _dir(e), Palette.ENEMY_ICBM, 1.0)
@@ -169,6 +176,68 @@ func _draw_drone(d: SimDrone) -> void:
 	else:
 		var tail := d.pos - Vector2(d.direction, 0.0) * 46.0
 		draw_line(tail, d.pos - Vector2(d.direction, 0.0) * DRONE_SIZE, Color(color, 0.25), 3.0, true)
+
+
+## Magenta faceted hull, three hexagonal pods and a core under a rotating shield while pods stand.
+func _draw_carrier(c: SimCarrier) -> void:
+	if c == null:
+		return
+	var color := Palette.BOSS
+	var hull := PackedVector2Array()
+	for v: Vector2 in CARRIER_HULL:
+		hull.append(c.pos + v)
+	draw_colored_polygon(hull, Color(color, 0.18))
+	Neon.closed(self, hull, color, 1.1)
+	for k: int in [1, 2, 3, 4, 7, 8]:
+		draw_line(c.pos, c.pos + CARRIER_HULL[k] * 0.8, Color(color, 0.35), 1.5, true)
+	var thrust := 0.6 + 0.4 * sin(anim_time * 11.0)
+	for x: float in [-60.0, 60.0]:
+		var nozzle := c.pos + Vector2(x, -40.0)
+		draw_line(nozzle, nozzle + Vector2(0.0, -14.0 * thrust), Color(Palette.BLAST_CORE_B, 0.6), 4.0, true)
+	for p: BossPart in c.parts:
+		if not p.is_core:
+			_draw_pod(c, p, color)
+	var core := c.core()
+	var at := c.part_pos(core)
+	var pulse := 0.5 + 0.5 * sin(anim_time * 5.0)
+	draw_circle(at, core.radius, Color(color, 0.25 + 0.15 * pulse))
+	draw_circle(at, core.radius * 0.45, Color(Palette.BLAST_CORE_A, 0.6 + 0.3 * pulse))
+	Neon.circle(self, at, core.radius, color, 0.8, 32)
+	_draw_hp_ticks(at + Vector2(0.0, -core.radius - 9.0), core.hp, core.max_hp, color)
+	if c.is_shielded():
+		var r := core.radius + SHIELD_GAP
+		var spin := anim_time * 1.3
+		for k: int in 6:
+			var a := spin + TAU * float(k) / 6.0
+			Neon.arc(self, at, r, a, a + TAU / 6.0 * 0.7, Color(Palette.CITY_LINE, 0.8), 0.5, 8)
+
+
+func _draw_pod(c: SimCarrier, p: BossPart, color: Color) -> void:
+	var at := c.part_pos(p)
+	var hex := PackedVector2Array()
+	for k: int in POD_SIDES:
+		hex.append(at + Vector2.from_angle(TAU * float(k) / float(POD_SIDES) + PI / 6.0) * p.radius)
+	if p.is_broken():
+		Neon.closed(self, hex, Color(Palette.CITY_DEAD, 0.9), 0.5)
+		var flick := 0.5 + 0.5 * sin(anim_time * 19.0 + p.offset.x)
+		draw_circle(at, 3.0 + 2.0 * flick, Color(Palette.BLAST_CORE_C, 0.5 * flick))
+		return
+	draw_colored_polygon(hex, Color(color, 0.35))
+	Neon.closed(self, hex, Palette.PLASMA_B, 0.8)
+	draw_circle(at, 4.0, Color(Palette.BLAST_CORE_A, 0.9))
+	_draw_hp_ticks(at + Vector2(0.0, p.radius + 8.0), p.hp, p.max_hp, color)
+
+
+## A row of small pips: filled for remaining HP.
+func _draw_hp_ticks(center: Vector2, hp: int, max_hp: int, color: Color) -> void:
+	var w := 7.0
+	var left := center.x - float(max_hp - 1) * w * 0.5
+	for k: int in max_hp:
+		var at := Vector2(left + float(k) * w, center.y)
+		if k < hp:
+			draw_rect(Rect2(at - Vector2(2.5, 2.5), Vector2(5.0, 5.0)), Color(color, 0.95))
+		else:
+			draw_rect(Rect2(at - Vector2(2.5, 2.5), Vector2(5.0, 5.0)), Color(color, 0.3), false, 1.0)
 
 
 func _draw_interceptor(s: BattleSim, it: SimInterceptor) -> void:

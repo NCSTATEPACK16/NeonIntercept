@@ -113,6 +113,10 @@ static func _schedule(rng: RandomNumberGenerator, def: WaveDef, bought: Array[En
 
 ## One spawn with its entry point, target and per-kind extra (see SimSpawn.aux).
 static func spawn_for(rng: RandomNumberGenerator, at_tick: int, d: EnemyDef) -> SimSpawn:
+	if d.is_boss():
+		# Bosses enter at the top centre; aux picks the first sideways direction.
+		return SimSpawn.new(at_tick, d, Catalog.FIELD_SIZE.x * 0.5, SimEnemy.TargetKind.CITY, -1,
+			1.0 if rng.randf() < 0.5 else -1.0)
 	var x := rng.randf_range(Catalog.SPAWN_X_MIN, Catalog.SPAWN_X_MAX)
 	var target_kind := SimEnemy.TargetKind.CITY
 	var target_index := 0

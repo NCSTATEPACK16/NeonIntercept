@@ -79,6 +79,7 @@ A neon-vector arcade missile-defense game for iPad, iPhone and the browser, in t
 - An enemy is hit when `distance(enemy.pos, explosion.pos) ≤ explosion.radius_now + enemy.radius`. **One instance damages a given enemy at most once.** That includes the Plasma cloud, which damages each enemy once when it enters.
 - `enemy.hp -= damage` (Bunker Buster armour is just `hp = 2`). At `hp ≤ 0` the enemy is destroyed, the kill is credited to the explosion's `family_id`, and an enemy-death flash spawns (no damage).
 - Families: chain arcs, Cluster Flak bomblets and Twin-Rail's pair share the parent's `family_id` (this matters for combos).
+- **Bosses** are made of parts (plates, pods, core, bay). Each instance damages a given *part* at most once. An instance that touches a part while it is immune (shielded core, closed bay, a plate out of order) spends its one hit on that part, so a lingering Plasma cloud can't wait out a shield. Breaking a part scores its points like a kill (multipliers and combo included). Boss speeds don't scale with the wave.
 - Collision is circle math inside the sim. **No Area2D or physics bodies for gameplay.**
 
 ## 6. Enemies
@@ -96,11 +97,13 @@ Speeds are for wave 1 and scale `×(1 + 0.06·(wave−1))`, capped ×1.8 (endles
 | Swarm Mothership (mini-boss) | W10 | Core 8 | bay 26 | 26 horizontal | Crosses the top (y≈140), bounces at the edges | Launches 3 EMP drones or 2 Stealth Gliders (alternating) per bay cycle | 3000 | Acid-lime wide hull with an iris bay. **Bay cycle:** closed 3.4 s, open 1.6 s (5.0 s period); it launches as the bay opens. The core takes damage **only while the bay is open** (1 per explosion instance, as usual) |
 | Orbital Carrier (boss) | W15 | 3 pods × 2 + core 6 | — | 30 horizontal | Crosses the top (y≈90), bounces at the edges | Launches 1 MIRV or 2 EMP drones every 4–6 s | Pod 500, core 2500 | Magenta polygonal hull. The core is shielded until all pods are destroyed. Core kill triggers the finale |
 
+**Boss geometry (S2.5 starting values).** Bosses enter from y −90 at 60 px/s to their working line. Orbital Carrier: hull half-width 130 (it bounces when the hull touches an edge), pods (radius 16) at (−72, 22), (0, 22), (72, 22) from the core (radius 24); launches are a MIRV or 2 drones with equal chance. Launched drones drop into the EMP band 40 px either side of the boss and fly outwards.
+
 **Impacts.** A warhead reaching its target point detonates (red, radius 48, harmless to other enemies). On a city: a shield absorbs it if one is up, otherwise the city is **destroyed**. On a battery: offline for the wave. On an already-destroyed target: crater only.
 
 ## 7. Waves & run structure
 
-- **Run = 15 waves** (D020). Flow per wave: `WAVE_INTRO (1.5 s) → COMBAT → WAVE_CLEAR → TALLY → DRAFT` (waves 1–14) → next wave. Wave 15 ends in **VICTORY**.
+- **Run = 15 waves** (D020). Flow per wave: `WAVE_INTRO (1.5 s) → COMBAT → WAVE_CLEAR → TALLY → DRAFT` (waves 1–14) → next wave. Wave 15 ends in **VICTORY**. Timings: WAVE_CLEAR banner 1.0 s, TALLY 2.0 s (until S3 the DRAFT is a 0.5 s "REARMING" placeholder). Shots are refused during TALLY and DRAFT. The wave (and the battery reload) starts when COMBAT starts.
 - **Boss slots:** W5 Siege Lancer, W10 Swarm Mothership, W15 Orbital Carrier. On a boss wave the escorts use **60 %** of `B(w)`, and the wave is clear only after the boss dies.
 - **Game over** when all 6 cities are destroyed (batteries alone don't keep you alive).
 - **Threat budget** `B(w) = 8 + 4w` (W1 = 12 … W15 = 68; boss waves use 60 % of it for escorts). Costs: ICBM 1, MIRV 3, EMP 2, Stealth 2, Bunker 3. At least 50 % of the budget is ICBMs in waves 2–4.

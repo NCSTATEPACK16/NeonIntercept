@@ -11,7 +11,6 @@ const WAVE_SIZE := Vector2(260.0, 44.0)
 const BANNER_SIZE := Vector2(900.0, 96.0)
 const HINT_SIZE := Vector2(900.0, 40.0)
 const BANNER_Y := 0.34
-const INTRO_SECONDS := 1.5
 ## Score count-up: closes this share of the gap per second, and at least COUNT_MIN_RATE points/s.
 const COUNT_GAP_RATE := 6.0
 const COUNT_MIN_RATE := 400.0
@@ -73,7 +72,7 @@ func _process(delta: float) -> void:
 		shown_score = float(s.score)
 	shown_score = count_up(shown_score, float(s.score), delta)
 	score_label.text = "%07d" % roundi(shown_score)
-	wave_label.text = "WAVE %d / %d" % [s.wave, Catalog.RUN_WAVES]
+	wave_label.text = "WAVE %d / %d" % [maxi(run.wave_number, 1), Catalog.RUN_WAVES]
 	var banner := ""
 	var hint := ""
 	var banner_color := Palette.CITY_LINE
@@ -82,17 +81,28 @@ func _process(delta: float) -> void:
 		hint = "TAP TO RESUME"
 	else:
 		match run.state:
-			RunController.State.PLAYING:
-				if float(run.state_ticks) * BattleSim.DT < INTRO_SECONDS:
-					banner = "WAVE %d" % s.wave
+			RunController.State.WAVE_INTRO:
+				banner = "WAVE %d" % run.wave_number
+				var boss := Catalog.boss_for_wave(run.wave_number)
+				if boss != null:
+					hint = "WARNING  ·  %s" % boss.display_name
+					banner_color = Palette.HUD_WARN
+				else:
 					hint = "DEFEND THE CITIES"
-			RunController.State.WAVE_CLEAR:
+			RunController.State.WAVE_CLEAR, RunController.State.TALLY:
 				banner = "PERFECT" if s.last_tally != null and s.last_tally.perfect else "WAVE CLEAR"
 				hint = tally_text(s.last_tally)
+			RunController.State.DRAFT:
+				banner = "REARMING"
+				hint = "WAVE %d INCOMING" % (run.wave_number + 1)
 			RunController.State.GAME_OVER:
 				banner = "GAME OVER"
 				banner_color = Palette.HUD_WARN
 				hint = "SCORE %d  ·  TAP TO RETRY" % s.score
+			RunController.State.VICTORY:
+				banner = "VICTORY"
+				banner_color = Palette.RARITY_RARE
+				hint = "SCORE %d  ·  TAP TO PLAY AGAIN" % s.score
 	banner_label.text = banner
 	hint_label.text = hint
 	banner_label.add_theme_color_override("font_color", banner_color)

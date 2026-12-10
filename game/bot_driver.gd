@@ -21,7 +21,8 @@ func _init(seed_value: int, skill: BotSkillDef) -> void:
 	run.auto_step = false
 	run.start_run(seed_value)
 	bot = AutoPilot.new(seed_value ^ BOT_SEED_SALT, skill)
-	cities_at_wave_start.append(run.sim.cities_alive())
+	if run.sim.wave > 0:
+		cities_at_wave_start.append(run.sim.cities_alive())
 
 
 func step() -> void:
@@ -47,13 +48,24 @@ func play(last_wave: int, tick_limit: int) -> bool:
 
 
 func finished(last_wave: int) -> bool:
-	if run.state == RunController.State.GAME_OVER:
+	if run.is_run_over():
 		return true
+	if last_wave >= Catalog.RUN_WAVES:
+		return false
 	return run.sim.wave > last_wave or (run.sim.wave == last_wave and not run.sim.wave_active)
 
 
 func wave_reached() -> int:
 	return run.sim.wave
+
+
+## Cities lost in each wave fought (as text, one entry per wave).
+func cities_lost_per_wave() -> PackedStringArray:
+	var out := PackedStringArray()
+	for w: int in cities_at_wave_start.size():
+		var end := cities_at_wave_start[w + 1] if w + 1 < cities_at_wave_start.size() else run.sim.cities_alive()
+		out.append(str(cities_at_wave_start[w] - end))
+	return out
 
 
 func state_hash() -> int:

@@ -19,6 +19,10 @@ const COMBO_LIFE := 1.1
 const COMBO_BASE_SIZE := 26
 const COMBO_SIZE_PER_K := 6
 const COMBO_OFFSET := Vector2(0.0, -34.0)
+const LAUNCH_FLASH_LIFE := 0.5
+const DEFLECT_LIFE := 0.25
+const BOSS_BREAK_LIFE := 0.7
+const FINALE_LIFE := 1.6
 const COMBO_NAMES: Array[String] = ["", "", "DOUBLE", "TRIPLE"]
 
 
@@ -35,7 +39,7 @@ class Pulse:
 	var family: int = -1
 
 
-enum PulseKind { KILL, MUZZLE, DRY, CITY, SPLIT, HIT, TEXT }
+enum PulseKind { KILL, MUZZLE, DRY, CITY, SPLIT, HIT, TEXT, RING }
 
 var _pulses: Array[Pulse] = []
 
@@ -70,9 +74,41 @@ func on_events(events: Array[SimEvent]) -> void:
 			SimEvent.Type.ENEMY_HIT:
 				var hit := s.find_enemy(e.enemy_id) if s != null else null
 				if hit != null:
-					_add(e.pos, PulseKind.HIT, HIT_FLASH_LIFE, Palette.ENEMY_BUNKER, 22.0, float(e.enemy_id))
+					_add(e.pos, PulseKind.HIT, HIT_FLASH_LIFE, enemy_color(hit.def.kind), 22.0, float(e.enemy_id))
+			SimEvent.Type.BOSS_LAUNCH:
+				_add(e.pos, PulseKind.RING, LAUNCH_FLASH_LIFE, Palette.BOSS, 60.0, 0.0)
+			SimEvent.Type.BOSS_DEFLECT:
+				_add(e.pos, PulseKind.RING, DEFLECT_LIFE, Palette.CITY_LINE, 20.0, 0.0)
+			SimEvent.Type.BOSS_PLATE_BROKEN:
+				_add(e.pos, PulseKind.KILL, KILL_FLASH_LIFE + SPARK_LIFE, Palette.BLAST_CORE_C, 26.0, float(e.value))
+				if e.points > 0:
+					_add_text(e.pos, "+%d" % e.points, POINTS_LIFE, Palette.HUD_TEXT, POINTS_SIZE)
+			SimEvent.Type.BOSS_DEFEATED:
+				_add(e.pos, PulseKind.CITY, BOSS_BREAK_LIFE, Palette.BOSS, 160.0, 0.0)
+			SimEvent.Type.FINALE:
+				_add(e.pos, PulseKind.RING, FINALE_LIFE, Palette.BLAST_CORE_A, 420.0, 0.0)
 			SimEvent.Type.CITY_DESTROYED:
 				_add(e.pos, PulseKind.CITY, CITY_FLASH_LIFE, Palette.HUD_WARN, 90.0, 0.0)
+
+
+## The colour family of an enemy kind (hit sparks and flashes).
+static func enemy_color(kind: EnemyDef.Kind) -> Color:
+	match kind:
+		EnemyDef.Kind.MIRV, EnemyDef.Kind.MIRV_CHILD:
+			return Palette.ENEMY_MIRV
+		EnemyDef.Kind.BUNKER:
+			return Palette.ENEMY_BUNKER
+		EnemyDef.Kind.STEALTH:
+			return Palette.ENEMY_STEALTH
+		EnemyDef.Kind.EMP_DRONE:
+			return Palette.ENEMY_EMP
+		EnemyDef.Kind.LANCER:
+			return Palette.BOSS_LANCER
+		EnemyDef.Kind.MOTHERSHIP:
+			return Palette.BOSS_MOTHERSHIP
+		EnemyDef.Kind.CARRIER:
+			return Palette.BOSS
+	return Palette.ENEMY_ICBM
 
 
 ## DOUBLE, TRIPLE, then ×4 … ×8 (DESIGN §8).
@@ -208,6 +244,9 @@ func _draw_pulse(p: Pulse) -> void:
 			for i: int in 6:
 				var dir := Vector2.from_angle(TAU * float(i) / 6.0 + p.spin)
 				draw_line(p.pos + dir * 10.0 * (1.0 + k), p.pos + dir * 18.0 * (1.0 + k), Color(Palette.BLAST_CORE_B, 1.0 - k), 1.5, true)
+		PulseKind.RING:
+			draw_circle(p.pos, p.size * k, Color(p.color, 0.12 * (1.0 - k)))
+			Neon.circle(self, p.pos, maxf(1.0, p.size * k), Color(p.color, 1.0 - k), 0.8, 48)
 		PulseKind.TEXT:
 			var font := ThemeDB.fallback_font
 			var size := roundi(p.size)

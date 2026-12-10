@@ -1,35 +1,42 @@
 extends NeonTestCase
-## G8 gauntlet: the AutoPilot plays real runs at sim speed for N seeds (--seeds=N). Asserts no
-## errors, termination within the tick limit, and replay determinism (the recorded commands alone
-## reproduce the same state_hash). Writes build/telemetry/gauntlet.csv.
+## G8 gauntlet: the AutoPilot plays full 15-wave runs at sim speed for N seeds (--seeds=N).
+## Asserts no errors, termination within the tick limit, replay determinism (the recorded commands
+## alone reproduce the same state_hash), and that every run reaches a real ending (GAME_OVER or
+## VICTORY). Writes build/telemetry/gauntlet.csv.
 
-const LAST_WAVE := 3
 const TICKS_PER_WAVE := 7200
 const SEED_BASE := 1000
 const CSV_PATH := "res://build/telemetry/gauntlet.csv"
+const SKILLS: Array[StringName] = [&"veteran"]
 
 
 func _seed_count() -> int:
 	return maxi(1, int(str(args.get("seeds", "10"))))
 
 
-func test_bot_plays_waves_one_to_three() -> void:
-	var rows := PackedStringArray(["seed,skill,wave_reached,cleared_last,ticks,score,cities_left,shots,commands,hash,replay_ok"])
-	var limit := TICKS_PER_WAVE * LAST_WAVE
-	for i: int in _seed_count():
-		var seed_value := SEED_BASE + i
-		var driver := BotDriver.new(seed_value, Catalog.bot_skill(&"veteran"))
-		var done := driver.play(LAST_WAVE, limit)
-		expect_true(done, "seed %d terminates within %d ticks" % [seed_value, limit])
-		var h := driver.state_hash()
-		var replayed := BotDriver.replay(seed_value, driver.commands, driver.ticks)
-		expect_eq(replayed, h, "seed %d replays to the same state_hash" % seed_value)
-		var s := driver.run.sim
-		var cleared := s.wave == LAST_WAVE and not s.wave_active and not s.game_over
-		rows.append("%d,%s,%d,%s,%d,%d,%d,%d,%d,%d,%s" % [seed_value, driver.bot.skill.id, s.wave, cleared,
-			driver.ticks, s.score, s.cities_alive(), s.shots_fired, driver.commands.size(), h, replayed == h])
-		expect_gt(float(driver.commands.size()), 0.0, "seed %d: the bot fired" % seed_value)
-		driver.dispose()
+func test_bot_plays_full_runs() -> void:
+	var rows := PackedStringArray(["seed,skill,wave_reached,victory,ticks,score,cities_left,cities_lost_per_wave,shots,accuracy,replay_ok"])
+	var limit := TICKS_PER_WAVE * Catalog.RUN_WAVES
+	var completed := 0
+	for skill: StringName in SKILLS:
+		for i: int in _seed_count():
+			var seed_value := SEED_BASE + i
+			var driver := BotDriver.new(seed_value, Catalog.bot_skill(skill))
+			var done := driver.play(Catalog.RUN_WAVES, limit)
+			expect_true(done, "seed %d terminates within %d ticks" % [seed_value, limit])
+			var over := driver.run.is_run_over()
+			expect_true(over, "seed %d reaches GAME_OVER or VICTORY (state %d, wave %d)" % [seed_value, driver.run.state, driver.wave_reached()])
+			if over:
+				completed += 1
+			var h := driver.state_hash()
+			var replayed := BotDriver.replay(seed_value, driver.commands, driver.ticks)
+			expect_eq(replayed, h, "seed %d replays to the same state_hash" % seed_value)
+			var s := driver.run.sim
+			rows.append("%d,%s,%d,%s,%d,%d,%d,%s,%d,%.3f,%s" % [seed_value, skill, driver.wave_reached(),
+				driver.run.state == RunController.State.VICTORY, driver.ticks, s.score, s.cities_alive(),
+				" ".join(driver.cities_lost_per_wave()), s.stats.shots, s.stats.accuracy(), replayed == h])
+			driver.dispose()
+	expect_true(completed >= 1, "at least one full run completes")
 	_write_csv(rows)
 
 

@@ -12,6 +12,8 @@ const ENGAGE_MIN_Y := 40.0
 ## A blast is assumed to cover an enemy inside this share of its radius.
 const COVER_RADIUS_SHARE := 0.8
 const PRUNE_INTERVAL_TICKS := 600
+## Bosses rank like a threat this many ticks from impact: anything sooner is shot first.
+const BOSS_RANK_TICKS := 600.0
 
 var skill: BotSkillDef
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -59,7 +61,7 @@ func think(sim: BattleSim) -> Array[FireCommand]:
 	aim = Vector2(clampf(aim.x, 0.0, Catalog.FIELD_SIZE.x), clampf(aim.y, 0.0, Catalog.AIM_FLOOR_Y))
 	out.append(FireCommand.new(sim.tick, battery, aim))
 	shots += 1
-	_mark_covered(sim, battery, aim)
+	_mark_covered(sim, battery, aim, best)
 	return out
 
 
@@ -68,13 +70,17 @@ func think(sim: BattleSim) -> Array[FireCommand]:
 func worth_shooting(sim: BattleSim, e: SimEnemy) -> bool:
 	if e.pos.y < ENGAGE_MIN_Y or e.pos.x < 0.0 or e.pos.x > Catalog.FIELD_SIZE.x:
 		return false
-	if e.target_kind == SimEnemy.TargetKind.CITY and e.def.kind != EnemyDef.Kind.MIRV:
+	if e.def.is_boss() or e.def.kind == EnemyDef.Kind.MIRV or e.def.kind == EnemyDef.Kind.EMP_DRONE:
+		return true
+	if e.target_kind == SimEnemy.TargetKind.CITY and e.target_index >= 0:
 		return sim.cities[e.target_index].alive
 	return true
 
 
 ## Lower is more urgent.
 func rank(e: SimEnemy) -> float:
+	if e.def.is_boss():
+		return BOSS_RANK_TICKS
 	if skill.priority == BotSkillDef.Priority.NEAREST:
 		return Catalog.SKY_BOTTOM_Y - e.pos.y
 	return e.ticks_to_impact(BattleSim.DT)
@@ -89,18 +95,22 @@ func lead_point(sim: BattleSim, battery: int, e: SimEnemy) -> Vector2:
 	var def := sim.batteries[battery].def
 	var start := sim.batteries[battery].launch_point()
 	var grow_ticks := roundi(def.grow * 0.5 / BattleSim.DT)
-	var guess := e.pos
+	var offset := e.aim_offset()
+	var guess := e.pos + offset
 	for _i: int in LEAD_ITERATIONS:
 		var flight := maxi(1, roundi(start.distance_to(guess) / def.speed / BattleSim.DT))
-		guess = e.predict(flight + grow_ticks, BattleSim.DT)
-	return e.pos.lerp(guess, skill.lead_factor)
+		guess = e.predict(flight + grow_ticks, BattleSim.DT) + offset
+	return (e.pos + offset).lerp(guess, skill.lead_factor)
 
 
-func _mark_covered(sim: BattleSim, battery: int, aim: Vector2) -> void:
+## The target waits until this shot has landed; anything else the blast should kill outright waits
+## until the blast is over.
+func _mark_covered(sim: BattleSim, battery: int, aim: Vector2, target: SimEnemy) -> void:
 	var def := sim.batteries[battery].def
 	var flight := maxi(1, roundi(sim.batteries[battery].launch_point().distance_to(aim) / def.speed / BattleSim.DT))
 	var grow_ticks := roundi(def.grow / BattleSim.DT)
 	var until := sim.tick + flight + roundi(def.lifetime() / BattleSim.DT)
+	_covered[target.id] = sim.tick + flight + grow_ticks
 	for e: SimEnemy in sim.enemies:
 		var at := e.predict(flight + grow_ticks, BattleSim.DT)
 		if at.distance_to(aim) <= def.blast_radius * COVER_RADIUS_SHARE + e.radius and e.hp <= def.damage:

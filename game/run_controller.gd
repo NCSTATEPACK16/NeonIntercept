@@ -1,13 +1,14 @@
 class_name RunController
 extends Node
-## Owns the BattleSim for one run: fixed-step accumulator, time scale, pause, and the state machine
-## TITLE (stub) → PLAYING → WAVE_CLEAR → PLAYING … → GAME_OVER. Turns taps into sim commands and
-## forwards drained sim events to the presentation.
+## Owns the BattleSim for one run: fixed-step accumulator, time scale, pause, and the run state
+## machine (DESIGN §7): TITLE (stub) → WAVE_INTRO → PLAYING (combat) → WAVE_CLEAR → TALLY →
+## DRAFT (placeholder until S3: auto-continues) → WAVE_INTRO … ; wave 15 clears into VICTORY; all
+## cities lost → GAME_OVER. Turns taps into sim commands and forwards drained sim events.
 
 signal state_changed(new_state: State)
 signal sim_events(events: Array[SimEvent])
 
-enum State { TITLE, PLAYING, WAVE_CLEAR, GAME_OVER }
+enum State { TITLE, WAVE_INTRO, PLAYING, WAVE_CLEAR, TALLY, DRAFT, GAME_OVER, VICTORY }
 
 const MAX_STEPS_PER_FRAME := 5
 const STEP_EPSILON := 0.000001
@@ -23,6 +24,8 @@ var auto_step: bool = true
 ## False when the run was started with a scripted plan: later waves are empty.
 var directed_waves: bool = true
 var state_ticks: int = 0
+## The wave being introduced or fought (sim.wave only changes when combat starts).
+var wave_number: int = 0
 
 var _accumulator: float = 0.0
 var _last_shots: int = -1
@@ -30,19 +33,23 @@ var _last_shots: int = -1
 var _fired: int = 0
 
 
-func start_run(seed_value: int, first_plan: Array[SimSpawn] = []) -> void:
+## Starts a run. With a scripted `first_plan` (tests) the first wave starts at once and later waves
+## are empty; otherwise every wave is planned by the WaveDirector and opens with WAVE_INTRO.
+## `first_wave` > 1 starts mid-run (tests, QA).
+func start_run(seed_value: int, first_plan: Array[SimSpawn] = [], first_wave: int = 1) -> void:
 	sim = BattleSim.new(seed_value)
 	selector.set_auto()
 	paused = false
 	_accumulator = 0.0
 	_last_shots = -1
 	_fired = 0
+	wave_number = maxi(first_wave, 1)
 	directed_waves = first_plan.is_empty()
 	if directed_waves:
-		sim.start_directed_wave(1)
+		_set_state(State.WAVE_INTRO)
 	else:
-		sim.start_wave(1, first_plan)
-	_set_state(State.PLAYING)
+		sim.start_wave(wave_number, first_plan)
+		_set_state(State.PLAYING)
 	_sync_shots()
 
 
@@ -74,9 +81,11 @@ func handle_tap(world: Vector2) -> void:
 	if paused:
 		paused = false
 		return
-	if state == State.GAME_OVER:
+	if is_run_over():
 		if state_ticks >= roundi(Catalog.RETRY_DELAY_SECONDS / BattleSim.DT):
 			restart()
+		return
+	if not accepts_fire():
 		return
 	var silo := BatterySelector.silo_at(world, sim.weapons)
 	if silo >= 0:
@@ -98,15 +107,55 @@ func _process(delta: float) -> void:
 		_accumulator = 0.0
 
 
+func is_run_over() -> bool:
+	return state == State.GAME_OVER or state == State.VICTORY
+
+
+## Shots are refused while the tally and draft are on screen.
+func accepts_fire() -> bool:
+	return state == State.WAVE_INTRO or state == State.PLAYING or state == State.WAVE_CLEAR
+
+
 func advance_ticks(count: int) -> void:
 	for _i: int in count:
 		sim.step()
 		state_ticks += 1
 		var events := sim.drain_events()
 		_handle_events(events)
-		if state == State.WAVE_CLEAR and state_ticks >= roundi(Catalog.WAVE_CLEAR_SECONDS / BattleSim.DT):
-			_next_wave()
+		_advance_flow()
 	_sync_shots()
+
+
+func _advance_flow() -> void:
+	match state:
+		State.WAVE_INTRO:
+			if state_ticks >= _ticks(Catalog.WAVE_INTRO_SECONDS):
+				_begin_combat()
+		State.WAVE_CLEAR:
+			if state_ticks >= _ticks(Catalog.WAVE_CLEAR_SECONDS):
+				_set_state(State.TALLY)
+		State.TALLY:
+			if state_ticks >= _ticks(Catalog.TALLY_SECONDS):
+				if wave_number >= Catalog.RUN_WAVES:
+					_set_state(State.VICTORY)
+				else:
+					_set_state(State.DRAFT)
+		State.DRAFT:
+			if state_ticks >= _ticks(Catalog.DRAFT_PLACEHOLDER_SECONDS):
+				wave_number += 1
+				_set_state(State.WAVE_INTRO)
+
+
+static func _ticks(seconds: float) -> int:
+	return roundi(seconds / BattleSim.DT)
+
+
+func _begin_combat() -> void:
+	if directed_waves:
+		sim.start_directed_wave(wave_number)
+	else:
+		sim.start_wave(wave_number, [] as Array[SimSpawn])
+	_set_state(State.PLAYING)
 
 
 func _handle_events(events: Array[SimEvent]) -> void:
@@ -124,14 +173,6 @@ func _handle_events(events: Array[SimEvent]) -> void:
 	sim_events.emit(events)
 
 
-func _next_wave() -> void:
-	if directed_waves:
-		sim.start_directed_wave(sim.wave + 1)
-	else:
-		sim.start_wave(sim.wave + 1, [] as Array[SimSpawn])
-	_set_state(State.PLAYING)
-
-
 func _set_state(new_state: State) -> void:
 	state = new_state
 	state_ticks = 0
@@ -145,11 +186,15 @@ func _sync_shots() -> void:
 		WebHooks.set_shots(_last_shots)
 
 
-## The WebHooks state string for a run state (WAVE_CLEAR is still "PLAYING" to the page).
+## The WebHooks state string for a run state (intro, clear and tally are still "PLAYING").
 static func hook_state(s: State) -> String:
 	match s:
 		State.TITLE:
 			return "TITLE"
+		State.DRAFT:
+			return "DRAFT"
 		State.GAME_OVER:
 			return "GAME_OVER"
+		State.VICTORY:
+			return "VICTORY"
 	return "PLAYING"

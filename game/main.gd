@@ -110,7 +110,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		run.set_auto()
 	elif event.is_action_pressed(&"pause"):
 		run.set_paused(not run.paused)
-	elif event.is_action_pressed(&"restart") and run.state == RunController.State.GAME_OVER:
+	elif event.is_action_pressed(&"restart") and run.is_run_over():
 		run.restart()
 
 
@@ -169,6 +169,7 @@ func _qa_bestiary() -> void:
 	fx.clear()
 	var s := run.sim
 	s.wave = 6
+	run.wave_number = 6
 	_qa_place(s, Catalog.icbm(), Vector2(170.0, 520.0), SimEnemy.TargetKind.CITY, 1, 0.0)
 	_qa_place(s, Catalog.mirv(), Vector2(430.0, 300.0), SimEnemy.TargetKind.CITY, 3, 486.0)
 	for city: int in [0, 2, 4]:
@@ -194,13 +195,19 @@ func _qa_bestiary() -> void:
 	diver.pos = Vector2(722.0, 520.0)
 	diver.dive_speed = 0.0
 	s.apply_emp(0)
+	var carrier := s.spawn_enemy(Catalog.carrier(), 1060.0, SimEnemy.TargetKind.CITY, -1, 1.0) as SimCarrier
+	carrier.pos = Vector2(1060.0, 120.0)
+	carrier.entering = false
+	carrier.speed = 0.0
+	carrier.launch_ticks = 1_000_000
+	carrier.parts[2].hp = 0
+	carrier.parts[0].hp = 1
 	fx.on_events(s.drain_events())
 	var split := SimEvent.new(SimEvent.Type.MIRV_SPLIT, s.tick)
 	split.pos = Vector2(760.0, 560.0)
 	fx.on_events([split] as Array[SimEvent])
 	run.advance_ticks(1)
 	run.auto_step = false
-	run.state_ticks = roundi(Hud.INTRO_SECONDS / BattleSim.DT) + 1
 
 
 func _qa_place(s: BattleSim, def: EnemyDef, at: Vector2, kind: SimEnemy.TargetKind, index: int, aux: float,
@@ -224,6 +231,7 @@ func _qa_scoring() -> void:
 	fx.clear()
 	var s := run.sim
 	s.wave = 4
+	run.wave_number = 4
 	for k: int in 4:
 		_qa_place(s, Catalog.icbm(), Vector2(560.0 + 34.0 * float(k), 700.0 + 10.0 * float(k % 2)),
 			SimEnemy.TargetKind.CITY, k, 0.0)

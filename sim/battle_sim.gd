@@ -7,6 +7,8 @@ extends RefCounted
 
 const DT := 1.0 / 60.0
 const AUTO := FireCommand.AUTO
+## Boss part hit-set keys: -(boss_id × stride + part) − 1, so they never clash with enemy ids.
+const BOSS_PART_KEY_STRIDE := 16
 
 var run_seed: int = 0
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -86,6 +88,11 @@ func peek_events() -> Array[SimEvent]:
 	return _events
 
 
+## For entity classes (bosses) that report their own events.
+func emit_event(type: SimEvent.Type, at: Vector2 = Vector2.ZERO) -> SimEvent:
+	return _emit(type, at)
+
+
 func _emit(type: SimEvent.Type, at: Vector2 = Vector2.ZERO) -> SimEvent:
 	var e := SimEvent.new(type, tick)
 	e.pos = at
@@ -127,7 +134,8 @@ func spawns_remaining() -> int:
 
 
 func spawn_enemy(def: EnemyDef, x: float, kind: SimEnemy.TargetKind, target_index: int, aux: float = 0.0) -> SimEnemy:
-	var enemy := spawn_enemy_at(def, Vector2(x, Catalog.SPAWN_Y), kind, target_index, aux)
+	var y := Catalog.BOSS_SPAWN_Y if def.is_boss() else Catalog.SPAWN_Y
+	var enemy := spawn_enemy_at(def, Vector2(x, y), kind, target_index, aux)
 	enemies.append(enemy)
 	return enemy
 
@@ -151,6 +159,10 @@ func spawn_enemy_at(def: EnemyDef, start: Vector2, kind: SimEnemy.TargetKind, ta
 
 func _make_enemy(def: EnemyDef, start: Vector2) -> SimEnemy:
 	var scale := Catalog.enemy_speed_scale(wave)
+	if def.is_boss():
+		var boss := _make_boss(def, start)
+		boss.hp_scale = Catalog.boss_hp_scale(wave)
+		return boss
 	match def.kind:
 		EnemyDef.Kind.MIRV:
 			return SimMirv.new(_take_id(), def, start, scale)
@@ -161,6 +173,34 @@ func _make_enemy(def: EnemyDef, start: Vector2) -> SimEnemy:
 		EnemyDef.Kind.EMP_DRONE:
 			return SimDrone.new(_take_id(), def, start, scale)
 	return SimEnemy.new(_take_id(), def, start, scale)
+
+
+## Boss speeds are fixed (DESIGN §6); only their HP scales, in endless.
+func _make_boss(def: EnemyDef, start: Vector2) -> SimBoss:
+	match def.kind:
+		EnemyDef.Kind.CARRIER:
+			return SimCarrier.new(_take_id(), def, start, 1.0)
+	return SimBoss.new(_take_id(), def, start, 1.0)
+
+
+## A boss releases `count` enemies of `def` (MIRVs aim and split as usual; drones drop into the
+## EMP band either side of it and fly outwards). They join after this tick's enemy update.
+func launch_minions(boss: SimBoss, def: EnemyDef, count: int) -> void:
+	for k: int in count:
+		var plan := WaveDirector.spawn_for(rng, 0, def)
+		var side := -1.0 if k % 2 == 0 else 1.0
+		var at := boss.pos
+		if def.kind == EnemyDef.Kind.EMP_DRONE:
+			at = Vector2(boss.pos.x + side * Catalog.LAUNCH_SIDE_OFFSET, plan.aux)
+		var minion := spawn_enemy_at(def, at, plan.target_kind, plan.target_index, plan.aux)
+		var drone := minion as SimDrone
+		if drone != null:
+			drone.direction = side if count > 1 else (1.0 if boss.pos.x < Catalog.FIELD_SIZE.x * 0.5 else -1.0)
+			drone.target_point = drone.pos + Vector2(drone.direction, 0.0)
+		_pending_enemies.append(minion)
+	var e := _emit(SimEvent.Type.BOSS_LAUNCH, boss.pos)
+	e.enemy_id = boss.id
+	e.value = count
 
 
 func target_point_of(kind: SimEnemy.TargetKind, index: int) -> Vector2:
@@ -460,6 +500,13 @@ func _collide(x: SimExplosion) -> void:
 	var i := 0
 	while i < enemies.size():
 		var enemy := enemies[i]
+		var boss := enemy as SimBoss
+		if boss != null:
+			if _collide_boss(x, boss):
+				enemies.remove_at(i)
+			else:
+				i += 1
+			continue
 		if x.hit_set.has(enemy.id) or not x.touches(enemy.pos, enemy.radius):
 			i += 1
 			continue
@@ -479,6 +526,72 @@ func _collide(x: SimExplosion) -> void:
 			i += 1
 
 
+## Damages every vulnerable boss part the blast touches, once per part per instance (DESIGN §5).
+## Touching a part while it is immune (shielded core, closed bay, plate out of order) uses up that
+## instance's one hit on it, so a lingering blast can't wait out a shield. Vulnerability is decided
+## before any damage this tick. Returns true when the core broke (the caller removes the boss).
+func _collide_boss(x: SimExplosion, boss: SimBoss) -> bool:
+	var vulnerable: Array[bool] = []
+	for k: int in boss.parts.size():
+		vulnerable.append(boss.is_vulnerable(k))
+	var defeated := false
+	for k: int in boss.parts.size():
+		var part := boss.parts[k]
+		if part.is_broken():
+			continue
+		var key := -(boss.id * BOSS_PART_KEY_STRIDE + k) - 1
+		var at := boss.part_pos(part)
+		if x.hit_set.has(key) or not x.touches(at, part.radius):
+			continue
+		x.hit_set[key] = true
+		if not vulnerable[k]:
+			var deflect := _emit(SimEvent.Type.BOSS_DEFLECT, at)
+			deflect.enemy_id = boss.id
+			deflect.value = k
+			continue
+		part.hp = maxi(0, part.hp - x.damage)
+		boss.hp = boss.total_hp()
+		_note_hit(x)
+		var hit := _emit(SimEvent.Type.ENEMY_HIT, at)
+		hit.enemy_id = boss.id
+		hit.explosion_id = x.id
+		hit.family_id = x.family_id
+		hit.battery = x.owner_battery
+		hit.value = k
+		boss.on_damaged(self, k)
+		if not part.is_broken():
+			continue
+		if part.is_core:
+			defeated = true
+		else:
+			var points := _score_points(part.points, x)
+			var broke := _emit(SimEvent.Type.BOSS_PLATE_BROKEN, at)
+			broke.enemy_id = boss.id
+			broke.family_id = x.family_id
+			broke.battery = x.owner_battery
+			broke.value = k
+			broke.points = points
+	if defeated:
+		boss.alive = false
+		_award_kill(boss, boss.core().points, x)
+		boss.on_defeated(self)
+		var done := _emit(SimEvent.Type.BOSS_DEFEATED, boss.pos)
+		done.enemy_id = boss.id
+		done.value = boss.def.kind
+	return defeated
+
+
+## Scores a boss part like a kill (combo, multipliers) without an ENEMY_DESTROYED event.
+func _score_points(base_points: int, x: SimExplosion) -> int:
+	var count := int(_family_kills.get(x.family_id, 0)) + 1
+	_family_kills[x.family_id] = count
+	var k := mini(count, Catalog.COMBO_CAP)
+	var points := roundi(float(base_points) * Catalog.wave_multiplier(wave) * x.score_mult * float(k))
+	score += points
+	stats.best_combo = maxi(stats.best_combo, k)
+	return points
+
+
 func _note_hit(x: SimExplosion) -> void:
 	if x.owner_battery >= 0 and not _family_hit.has(x.family_id):
 		_family_hit[x.family_id] = true
@@ -488,13 +601,9 @@ func _note_hit(x: SimExplosion) -> void:
 ## Scores a kill (DESIGN §8): base × wave multiplier × battery multiplier (Twin-Rail ×1.5) × k,
 ## where k is this kill's place in its explosion family (capped at ×8). Emits ENEMY_DESTROYED.
 func _award_kill(enemy: SimEnemy, base_points: int, x: SimExplosion) -> int:
-	var count := int(_family_kills.get(x.family_id, 0)) + 1
-	_family_kills[x.family_id] = count
-	var k := mini(count, Catalog.COMBO_CAP)
-	var points := roundi(float(base_points) * Catalog.wave_multiplier(wave) * x.score_mult * float(k))
-	score += points
+	var points := _score_points(base_points, x)
+	var k := mini(int(_family_kills[x.family_id]), Catalog.COMBO_CAP)
 	stats.kills += 1
-	stats.best_combo = maxi(stats.best_combo, k)
 	if x.owner_battery >= 0 and x.owner_battery < stats.intercepts_by_battery.size():
 		stats.intercepts_by_battery[x.owner_battery] += 1
 	var kill := _emit(SimEvent.Type.ENEMY_DESTROYED, enemy.pos)

@@ -76,6 +76,11 @@ func ticks_to_impact(dt: float) -> float:
 	return pos.distance_to(target_point) / (speed * dt)
 
 
+## Where to aim relative to `pos` (bosses: the part to break next).
+func aim_offset() -> Vector2:
+	return Vector2.ZERO
+
+
 ## True after it has taken damage but survived (Bunker Buster cracked plates).
 func is_damaged() -> bool:
 	return hp < def.hp

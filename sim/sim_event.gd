@@ -24,6 +24,16 @@ enum Type {
 	DRONE_ARRIVED,
 	## The wave's tally was added to the score: value = total (details in BattleSim.last_tally).
 	WAVE_TALLY,
+	## A boss plate/pod broke: value = part index, points = its points.
+	BOSS_PLATE_BROKEN,
+	## A boss's core broke (ENEMY_DESTROYED with the core points comes first).
+	BOSS_DEFEATED,
+	## The deciding kill of the run (the Carrier core): the view plays the finale.
+	FINALE,
+	## A boss released minions: value = how many.
+	BOSS_LAUNCH,
+	## A blast touched an immune boss part (no damage): value = part index.
+	BOSS_DEFLECT,
 }
 
 var type: Type = Type.FIRED
