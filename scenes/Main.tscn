@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/main.gd" id="1_elqb8"]
+
+[node name="Main" type="Node2D" unique_id=1015608139]
+script = ExtResource("1_elqb8")
+
+[node name="World" type="Node2D" parent="." unique_id=213787339]
+
+[node name="HUD" type="CanvasLayer" parent="." unique_id=190474916]
+layer = 10

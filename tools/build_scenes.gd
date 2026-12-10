@@ -50,6 +50,8 @@ func _save_scene(root: Node, path: String) -> void:
 	if err != OK:
 		_fail("save failed for %s: %s" % [path, error_string(err)])
 		return
+	if not _stabilise_unique_ids(path):
+		return
 	var reloaded := ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 	if reloaded == null:
 		_fail("reload failed for %s" % path)
@@ -61,6 +63,40 @@ func _save_scene(root: Node, path: String) -> void:
 		_fail("%s: expected %d nodes after round-trip, got %d (owner not set?)" % [path, expected, actual])
 		return
 	print("  wrote %s (%d nodes)" % [path, actual])
+
+
+## Godot 4.6+ stamps every node with a random `unique_id` when a scene is packed, so the same
+## builder would write a different file on every run and dirty the committed scene (D025).
+## Rewrite each id as a stable hash of the node's path within the scene.
+func _stabilise_unique_ids(path: String) -> bool:
+	var text := FileAccess.get_file_as_string(path)
+	if text.is_empty():
+		_fail("cannot read back %s" % path)
+		return false
+	var node_re := RegEx.new()
+	node_re.compile('^\\[node name="([^"]+)"(?: type="[^"]+")?(?: parent="([^"]*)")?')
+	var id_re := RegEx.new()
+	id_re.compile(" unique_id=\\d+")
+	var used: Dictionary = {}
+	var out := PackedStringArray()
+	for line: String in text.split("\n"):
+		var node_match := node_re.search(line)
+		if node_match != null and id_re.search(line) != null:
+			var parent := node_match.get_string(2)
+			var node_path := node_match.get_string(1) if parent.is_empty() else parent + "/" + node_match.get_string(1)
+			var stable_id := (node_path.hash() & 0x3FFFFFFF) + 1
+			while used.has(stable_id):
+				stable_id += 1
+			used[stable_id] = true
+			line = id_re.sub(line, " unique_id=%d" % stable_id)
+		out.append(line)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		_fail("cannot rewrite %s" % path)
+		return false
+	file.store_string("\n".join(out))
+	file.close()
+	return true
 
 
 func _set_owner_recursive(node: Node, scene_root: Node) -> void:

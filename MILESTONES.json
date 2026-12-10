@@ -25,8 +25,10 @@
         {
           "id": "S1.1",
           "title": "Walking skeleton: G0-G7 green on starter project",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-10T13:00Z after: NEON_VERIFY PASS session=S1 gates=G0,G1,G2,G3,G4,G5,G6,G7 skipped=none elapsed=17s"
+          ]
         },
         {
           "id": "S1.2",

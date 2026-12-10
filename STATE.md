@@ -2,33 +2,31 @@
 _Rolling handoff note. Rewrite the sections each turn and keep it under 120 lines. History lives in `git log` and `docs/DECISIONS.md`._
 
 ## Now
-- Session: S1 (not started)
-- Turn: 0
-- Active milestone: S1.1
-- Last verify: never run
+- Session: S1 (FIRST LIGHT)
+- Turn: 1
+- Active milestone: S1.2 (S1.1 done)
+- Last verify: NEON_VERIFY PASS session=S1 gates=G0..G7 skipped=none
 - Host: cloud (S1–S4, `NeonIntercept` environment) · Mac (S5)
-- Branch: s1-first-light (create from origin/main on turn 1)
+- Branch: s1-first-light (pushed, upstream set)
 - Godot: 4.7.2-stable (cloud setup script pin)
-- Machine: (record `uname -sm`, `godot --version`, `node -v` on first turn; S5 adds `xcodebuild -version`)
+- Machine: Linux x86_64 · Godot 4.7.2.stable.official.ed1daf0bf · node v22.23.5 · Xvfb :99 (llvmpipe)
 
 ## Next
-1. S1.1: the kit is committed (`S1.0`, `S0.1` on main). Cut the branch, run entry checks, get `bash tools/verify.sh --session S1` green on the starter project.
+1. S1.2: BattleSim core (fixed step, RNG, command/event queues, state_hash), entities, data defs + catalog, unit tests.
 
 ## Blockers (need Bradner Team)
 - none
 
 ## Tried (approaches that failed; don't repeat)
-- none
+- Committing the raw builder output of Main.tscn: Godot 4.7 stamps random `unique_id`s, so every G2 run dirtied the tree. Fixed by stabilising ids in `_save_scene()` (D025).
 
 ## Known issues / debt
-- Starter files were run once on real Godot 4.7.2 in the cloud env (planning session, 2026-12-10), as a diagnostic only, nothing fixed:
-  `verify --session S1`: G0 G2 G3 G4 G5 G6 PASS · **G1 FAIL** · **G7 FAIL**.
-  - G1: on a fresh clone `--import` logs `ERROR: Cannot open file 'res://scenes/Main.tscn'` (the main scene isn't generated until G2). S1.1 decides the fix (e.g. a guard in the import step or a committed generated scene); never allowlist a res:// line.
-  - G7: `WARNING: Could not set V-Sync mode ...` from llvmpipe on Xvfb. A benign engine line: allowlist it with a comment (or disable V-Sync for the capture run) and record why.
-  - Already fixed for the environment: `tools/web/.gdignore` (Godot was importing Playwright's SVGs and fonts) and an ALSA null device in the setup script (no sound card in the cloud).
+- Web smoke at 1180x820: playfield is not yet fit/centred (title sits left of centre). S1.4 owns layout.
+- MCP (godot-mcp-runtime) works in the cloud: run_project → simulate_input mouse click → take_screenshot → stop_project all OK; project.godot left clean.
 
 ## Visual QA verdicts (latest)
-- none yet
+- S1.1 `build/qa/boot.png` (1440x1080): sky gradient #03050D→#0A1030, sparse starfield, neon-tube blue ridge at y≈960–1000, cyan "NEON INTERCEPT" title with "WALKING SKELETON - TAP TO FIRE". Not blank; placeholder look, as expected for the skeleton.
+- S1.1 `build/qa/web/smoke.png` (touch 1180x820): same scene in Chromium/WebGL2, three cyan tap rings where the smoke test tapped (3 shots). Content is left-biased because layout isn't fit-and-centred yet (S1.4).
 
 ## Links
 - Netlify site: https://neon-intercept-ncsp16.netlify.app (no deploys until after S5, D024)

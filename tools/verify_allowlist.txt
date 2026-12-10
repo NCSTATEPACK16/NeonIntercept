@@ -8,3 +8,7 @@
 # Example (do not uncomment unless you actually see it and confirm it is benign):
 # # macOS windowed run: Godot notes the deprecated OpenGL driver; harmless (S1.1, 2026-12-xx)
 # ^WARNING: .*OpenGL is deprecated
+
+# Cloud G7 runs on Xvfb with Mesa llvmpipe, whose GLX can't change the swap interval, so Godot warns
+# that V-Sync can't be set. Purely a driver capability notice; frames still render (S1.1, 2026-12-10, D025).
+^WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver\.
