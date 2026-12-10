@@ -44,6 +44,8 @@ const RUN_WAVES := 15
 const WAVE_INTRO_SECONDS := 1.5
 const FIRST_SALVO_DELAY := 0.5
 const SALVO_SPREAD_SECONDS := 0.35
+const WAVE_CLEAR_SECONDS := 2.5
+const RETRY_DELAY_SECONDS := 1.0
 
 
 static func weapons() -> Array[WeaponDef]:

@@ -1,38 +1,79 @@
 class_name Main
 extends Node2D
-## Starter root for the S1.1 walking skeleton. Session 1 replaces the visuals and wires the real
-## RunController, but must keep three contracts:
+## Root of the game. Wires RunController, the render layers, the camera and the HUD; owns input
+## routing and layout. Contracts kept from the S1.1 skeleton:
 ##   1. WebHooks.mark_ready() / set_state() / set_shots() (the web smoke test depends on them)
 ##   2. shots_fired() (used by tests)
-##   3. the touch-first input routing rule below (see CLAUDE.md, DECISIONS D006)
+##   3. touch-first input routing (CLAUDE.md, DECISIONS D006)
 
-const FIELD := Vector2(1440.0, 1080.0)
-const CYAN := Color("3DF5FF")
-const EDGE := Color("2F6BFF")
 ## Browsers (notably iPad Safari) may synthesise a real-looking mouse click after a tap.
 const TOUCH_MOUSE_GUARD_MS := 600
+const DEFAULT_SEED := 1983
+const QA_SEED := 77
+const QA_ENGAGE_Y := 300.0
 
-var _shots: int = 0
+@onready var run: RunController = %RunController
+@onready var camera: Camera2D = %Camera
+@onready var hud: Hud = %Hud
+@onready var reticle: ReticleLayer = %Reticle
+@onready var fx: FxLayer = %Fx
+
+var layers: Array[ViewLayer] = []
+var autotest: bool = false
 var _last_touch_msec: int = -100_000
-var _rings: Array[Vector2] = []
-var _stars: PackedVector2Array = PackedVector2Array()
+var _logical_size: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1983
-	for _i: int in 140:
-		_stars.append(Vector2(rng.randf_range(0.0, FIELD.x), rng.randf_range(0.0, FIELD.y * 0.8)))
-	get_viewport().size_changed.connect(queue_redraw)
+	InputBootstrap.register()
+	autotest = WebHooks.is_autotest()
+	for node: Node in [%Backdrop, %Terrain, %Structures, %Entities, %Fx, %Reticle]:
+		var layer := node as ViewLayer
+		layer.bind(run)
+		layers.append(layer)
+	hud.bind(run)
+	run.sim_events.connect(fx.on_events)
+	get_viewport().size_changed.connect(refresh_layout)
+	refresh_layout()
+	run.start_run(_pick_seed())
 	print("NEON_BOOT ok")
-	WebHooks.set_state("PLAYING")
-	WebHooks.set_shots(0)
 	WebHooks.mark_ready()
-	queue_redraw()
+
+
+func _pick_seed() -> int:
+	if autotest or DisplayServer.get_name() == "headless":
+		return DEFAULT_SEED
+	return int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
 
 
 func shots_fired() -> int:
-	return _shots
+	return run.shots_fired()
+
+
+func _process(_delta: float) -> void:
+	if get_viewport_rect().size != _logical_size:
+		refresh_layout()
+
+
+func refresh_layout() -> void:
+	apply_layout(get_viewport_rect().size, SafeArea.logical_safe_rect(get_viewport()))
+
+
+## Fits and centres the playfield for a logical canvas size and anchors the HUD to `safe`.
+func apply_layout(logical: Vector2, safe: Rect2) -> void:
+	_logical_size = logical
+	var view := PlayfieldLayout.world_view_rect(logical)
+	camera.position = view.get_center()
+	for layer: ViewLayer in layers:
+		layer.set_view_rect(view)
+	hud.apply_layout(safe)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		run.set_paused(true)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and not autotest:
+		run.set_paused(true)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -42,49 +83,72 @@ func _unhandled_input(event: InputEvent) -> void:
 	var touch := event as InputEventScreenTouch
 	if touch != null:
 		_last_touch_msec = Time.get_ticks_msec()
+		reticle.show_mouse = false
 		if touch.pressed:
-			_fire_at(touch.position)
+			_tap(touch.position)
 		return
 	var click := event as InputEventMouseButton
-	if click != null and click.pressed and click.button_index == MOUSE_BUTTON_LEFT \
-			and click.device != InputEvent.DEVICE_ID_EMULATION \
-			and Time.get_ticks_msec() - _last_touch_msec > TOUCH_MOUSE_GUARD_MS:
-		_fire_at(click.position)
+	if click != null:
+		if click.pressed and click.button_index == MOUSE_BUTTON_LEFT \
+				and click.device != InputEvent.DEVICE_ID_EMULATION \
+				and Time.get_ticks_msec() - _last_touch_msec > TOUCH_MOUSE_GUARD_MS:
+			reticle.show_mouse = true
+			_tap(click.position)
+		return
+	var motion := event as InputEventMouseMotion
+	if motion != null:
+		if motion.device != InputEvent.DEVICE_ID_EMULATION and Time.get_ticks_msec() - _last_touch_msec > TOUCH_MOUSE_GUARD_MS:
+			reticle.show_mouse = true
+		return
+	if event.is_action_pressed(&"arm_flak"):
+		run.arm(0)
+	elif event.is_action_pressed(&"arm_plasma"):
+		run.arm(1)
+	elif event.is_action_pressed(&"arm_rail"):
+		run.arm(2)
+	elif event.is_action_pressed(&"arm_auto"):
+		run.set_auto()
+	elif event.is_action_pressed(&"pause"):
+		run.set_paused(not run.paused)
+	elif event.is_action_pressed(&"restart") and run.state == RunController.State.GAME_OVER:
+		run.restart()
 
 
-func _fire_at(screen_position: Vector2) -> void:
-	_shots += 1
-	WebHooks.set_shots(_shots)
-	_rings.append(get_canvas_transform().affine_inverse() * screen_position)
-	if _rings.size() > 12:
-		_rings.remove_at(0)
-	queue_redraw()
+func _tap(screen_position: Vector2) -> void:
+	var world := get_canvas_transform().affine_inverse() * screen_position
+	reticle.mark_tap(world)
+	run.handle_tap(world)
 
 
-func _draw() -> void:
-	var view := get_viewport_rect()
-	var top := Color("03050D")
-	var horizon := Color("0A1030")
-	var sky := PackedVector2Array([
-		view.position, Vector2(view.end.x, view.position.y), view.end, Vector2(view.position.x, view.end.y)])
-	draw_polygon(sky, PackedColorArray([top, top, horizon, horizon]))
-	for star: Vector2 in _stars:
-		draw_rect(Rect2(star, Vector2(2.0, 2.0)), Color(0.81, 0.91, 1.0, 0.55))
-	var ridge := PackedVector2Array([
-		Vector2(view.position.x, 1000.0), Vector2(140.0, 962.0), Vector2(300.0, 978.0), Vector2(540.0, 970.0),
-		Vector2(720.0, 958.0), Vector2(900.0, 972.0), Vector2(1140.0, 976.0), Vector2(1300.0, 962.0),
-		Vector2(maxf(view.end.x, FIELD.x), 1000.0)])
-	_neon_polyline(ridge, EDGE)
-	var font := ThemeDB.fallback_font
-	draw_string(font, Vector2(0.0, 430.0), "NEON INTERCEPT", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 72, CYAN)
-	draw_string(font, Vector2(0.0, 486.0), "WALKING SKELETON  -  TAP TO FIRE", HORIZONTAL_ALIGNMENT_CENTER,
-		FIELD.x, 24, Color("E6FBFF"))
-	for ring: Vector2 in _rings:
-		draw_arc(ring, 28.0, 0.0, TAU, 40, CYAN, 2.0, true)
+# ---------------------------------------------------------------- visual QA (tests/qa/capture.gd)
+
+func qa_scenarios() -> PackedStringArray:
+	return PackedStringArray(["midwave"])
 
 
-func _neon_polyline(points: PackedVector2Array, color: Color) -> void:
-	# Neon-tube stroke (DESIGN §11): wide faint, medium, thin bright.
-	draw_polyline(points, Color(color, 0.10), 7.0, true)
-	draw_polyline(points, Color(color, 0.30), 3.5, true)
-	draw_polyline(points, color, 1.5, true)
+## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
+## a Plasma cloud, a destroyed city and the Rail silo armed.
+func qa_prepare(scenario: String) -> void:
+	if scenario != "midwave":
+		return
+	run.start_run(QA_SEED)
+	run.set_paused(false)
+	fx.clear()
+	var s := run.sim
+	for t: int in 760:
+		if t % 70 == 20 and not s.enemies.is_empty():
+			var lowest := s.enemies[0]
+			for e: SimEnemy in s.enemies:
+				if e.pos.y > lowest.pos.y:
+					lowest = e
+			if lowest.pos.y > QA_ENGAGE_Y:
+				s.fire(lowest.pos + lowest.heading() * lowest.speed * 0.35, 0)
+		if t == 700:
+			s.fire(Vector2(560.0, 470.0), 1)
+		if t == 728:
+			s.fire(Vector2(1010.0, 330.0), 2)
+		if t == 742:
+			s.fire(Vector2(260.0, 380.0), 0)
+		run.advance_ticks(1)
+	s.cities[4].alive = false
+	run.arm(2)

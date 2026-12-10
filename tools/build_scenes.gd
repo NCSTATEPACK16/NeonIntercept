@@ -6,6 +6,15 @@ extends SceneTree
 ## Add one _build_* function per scene. Always save through _save_scene().
 
 const MAIN_SCRIPT := "res://game/main.gd"
+const RUN_SCRIPT := "res://game/run_controller.gd"
+const HUD_SCRIPT := "res://ui/hud.gd"
+## World render layers, back to front (DESIGN §11).
+const LAYERS: Array[String] = ["Backdrop", "Terrain", "Structures", "Entities", "Fx", "Reticle"]
+const LAYER_SCRIPTS: Array[String] = [
+	"res://view/backdrop_layer.gd", "res://view/terrain_layer.gd", "res://view/structures_layer.gd",
+	"res://view/entity_layer.gd", "res://view/fx_layer.gd", "res://view/reticle_layer.gd",
+]
+const HUD_LABELS: Array[String] = ["Score", "Wave", "Banner", "Hint"]
 
 var _ok: bool = true
 
@@ -24,14 +33,43 @@ func _build_main() -> void:
 	var root := Node2D.new()
 	root.name = "Main"
 	root.set_script(load(MAIN_SCRIPT))
+	var run := Node.new()
+	run.name = "RunController"
+	run.set_script(load(RUN_SCRIPT))
+	_add_unique(root, run)
 	var world := Node2D.new()
 	world.name = "World"
 	root.add_child(world)
-	var hud := CanvasLayer.new()
-	hud.name = "HUD"
-	hud.layer = 10
-	root.add_child(hud)
+	for i: int in LAYERS.size():
+		var layer := Node2D.new()
+		layer.name = LAYERS[i]
+		layer.set_script(load(LAYER_SCRIPTS[i]))
+		_add_unique(world, layer)
+	var camera := Camera2D.new()
+	camera.name = "Camera"
+	camera.position = Vector2(720.0, 540.0)
+	_add_unique(root, camera)
+	var hud_layer := CanvasLayer.new()
+	hud_layer.name = "HUD"
+	hud_layer.layer = 10
+	root.add_child(hud_layer)
+	var hud := Control.new()
+	hud.name = "Hud"
+	hud.set_script(load(HUD_SCRIPT))
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_add_unique(hud_layer, hud)
+	for label_name: String in HUD_LABELS:
+		var label := Label.new()
+		label.name = label_name
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hud.add_child(label)
 	_save_scene(root, "res://scenes/Main.tscn")
+
+
+func _add_unique(parent: Node, child: Node) -> void:
+	parent.add_child(child)
+	child.unique_name_in_owner = true
 
 
 ## Packs `root` into `path`. Sets owners first (PackedScene.pack() silently drops nodes without

@@ -20,3 +20,14 @@ static func set_shots(count: int) -> void:
 static func _eval(code: String) -> void:
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval(code, true)
+
+
+## True when the page was opened with ?autotest=1 (web smoke) or the game got --autotest.
+## Autotest skips first-run panels and other one-time interstitials.
+static func is_autotest() -> bool:
+	if OS.get_cmdline_user_args().has("--autotest"):
+		return true
+	if OS.has_feature("web"):
+		var found: Variant = JavaScriptBridge.eval("new URLSearchParams(window.location.search).has('autotest')", true)
+		return found == true
+	return false
