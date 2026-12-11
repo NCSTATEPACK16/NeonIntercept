@@ -250,8 +250,10 @@
         {
           "id": "S4.5",
           "title": "Music director (synthwave intensity loops, stingers)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T16:43Z after: NEON_VERIFY PASS session=S4 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=145s"
+          ]
         },
         {
           "id": "S4.6",

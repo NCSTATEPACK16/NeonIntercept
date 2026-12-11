@@ -37,6 +37,22 @@ func queue_sfx(synth_seed: int = SYNTH_SEED) -> void:
 			queue(id, v, SfxRecipes.build(id, v, rng), seed_for(id, v, synth_seed))
 
 
+## The music layers (MusicRecipes), stored as takes 0…3 of `music`; queue after the SFX.
+func queue_music(synth_seed: int = SYNTH_SEED) -> void:
+	for layer: int in MusicRecipes.LAYERS:
+		queue(MusicRecipes.ID, layer, MusicRecipes.build(layer), seed_for(MusicRecipes.ID, layer, synth_seed))
+
+
+## True once every music layer is baked.
+func music_ready() -> bool:
+	if variant_count(MusicRecipes.ID) < MusicRecipes.LAYERS:
+		return false
+	for layer: int in MusicRecipes.LAYERS:
+		if get_stream(MusicRecipes.ID, layer) == null:
+			return false
+	return true
+
+
 func queue(id: StringName, variant: int, recipe: Dictionary, seed_value: int) -> void:
 	_queue.append(SynthJob.new(id, variant, recipe, seed_value))
 	_total_jobs += 1

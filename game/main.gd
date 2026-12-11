@@ -55,6 +55,7 @@ const QA_CITY_HIT_INTO := 0.3
 @onready var entities: EntityLayer = %Entities
 @onready var structures: StructuresLayer = %Structures
 @onready var sfx: SfxDirector = %SfxDirector
+@onready var music: MusicDirector = %MusicDirector
 
 var layers: Array[ViewLayer] = []
 var autotest: bool = false
@@ -88,6 +89,8 @@ func _ready() -> void:
 	run.sim_events.connect(feel.on_events)
 	sfx.bind(run)
 	run.sim_events.connect(sfx.on_events)
+	music.bind(run)
+	run.sim_events.connect(music.on_events)
 	get_viewport().size_changed.connect(refresh_layout)
 	refresh_layout()
 	run.start_run(_pick_seed())

@@ -102,6 +102,21 @@ const REDUCE_MOTION_SHAKE := 0.25
 ## Tension (≤ this many cities): HUD alarm pulse, faster radar ping, music +1.
 const TENSION_CITIES := 2
 
+# ---------------------------------------------------------------- music director (DESIGN §12)
+## Threat → intensity (0 pad+bass · 1 drums · 2 arp · 3 lead). Crowded = this many live threats;
+## near = a threat this many seconds from impact. Boss waves and the finale play intensity 3.
+const MUSIC_CROWD_ENEMIES := 10
+const MUSIC_NEAR_TTI := 3.0
+## A lower intensity must hold this long before the music drops (rises are immediate).
+const MUSIC_HOLD_SECONDS := 2.0
+## Layer fade time (s) for a full 0 → 1 crossfade.
+const MUSIC_FADE_SECONDS := 1.0
+## Big explosions and stingers duck the music by MUSIC_DUCK_DB for MUSIC_DUCK_SECONDS, then it
+## recovers over MUSIC_DUCK_RELEASE.
+const MUSIC_DUCK_DB := -4.0
+const MUSIC_DUCK_SECONDS := 0.25
+const MUSIC_DUCK_RELEASE := 0.1
+
 # ---------------------------------------------------------------- scoring (DESIGN §8)
 const WAVE_MULT_PER_WAVE := 0.1
 const COMBO_CAP := 8
