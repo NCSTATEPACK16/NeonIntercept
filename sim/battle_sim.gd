@@ -23,6 +23,10 @@ var stats: RunStats = RunStats.new()
 var last_tally: WaveTally = null
 ## No city destroyed and no battery knocked offline so far this wave.
 var wave_perfect: bool = true
+## Everything the player's upgrades change (DESIGN §9). Systems read only this aggregate.
+var mods: Modifiers = Modifiers.new()
+## This run's upgrade draft, seeded by the run seed.
+var draft: Draft
 
 var weapons: Array[WeaponDef] = []
 var icbm_def: EnemyDef
@@ -32,6 +36,10 @@ var cities: Array[SimCity] = []
 var enemies: Array[SimEnemy] = []
 var interceptors: Array[SimInterceptor] = []
 var explosions: Array[SimExplosion] = []
+## Explosions waiting to go off (Cluster Flak bomblets), in creation order.
+var scheduled: Array[SimExplosion] = []
+## Auto-CIWS: ticks until each turret mount may fire again.
+var turret_cooldowns: Array[int] = []
 
 var _commands: Array[FireCommand] = []
 var _events: Array[SimEvent] = []
@@ -46,6 +54,17 @@ var _pending_enemies: Array[SimEnemy] = []
 ## family_id -> kills so far (combo counter); family_id -> true once it has damaged something.
 var _family_kills: Dictionary = {}
 var _family_hit: Dictionary = {}
+## Chain-Lightning: arcs waiting to jump this tick, and family_id -> {enemy_id: true} for every enemy
+## any instance of that family has damaged this wave (arcs only jump to enemies the family hasn't hit).
+var _arc_queue: Array[ArcRequest] = []
+var _family_enemy_hits: Dictionary = {}
+
+
+## One pending chain-lightning jump: from a kill at `from`, out of the explosion that made it.
+class ArcRequest:
+	var from: Vector2
+	var source: SimExplosion
+	var generation: int = 1
 
 
 func _init(seed_value: int = 1) -> void:
@@ -56,8 +75,11 @@ func _init(seed_value: int = 1) -> void:
 	mirv_child_def = Catalog.mirv_child()
 	for i: int in weapons.size():
 		batteries.append(SimBattery.new(i, weapons[i]))
+	draft = Draft.new(seed_value)
 	for i: int in Catalog.CITY_XS.size():
 		cities.append(SimCity.new(i, Catalog.CITY_XS[i], rng.randi()))
+	for _i: int in Catalog.CIWS_MOUNT_XS.size():
+		turret_cooldowns.append(0)
 
 
 # ---------------------------------------------------------------- commands in
@@ -102,6 +124,63 @@ func _emit(type: SimEvent.Type, at: Vector2 = Vector2.ZERO) -> SimEvent:
 	return e
 
 
+# ---------------------------------------------------------------- upgrades (DESIGN §9)
+
+## Adds one stack of `def` to the Modifiers aggregate, refreshes the batteries' effective tuning and
+## runs its instant effect (Rebuild City). Returns false when it was already maxed.
+func apply_upgrade(def: UpgradeDef) -> bool:
+	if not mods.add(def):
+		return false
+	refresh_weapons()
+	for enemy: SimEnemy in enemies:
+		enemy.revealed = mods.radar
+	for _i: int in Modifiers.instant(def, Draft.REBUILD_KEY):
+		rebuild_city()
+	var e := _emit(SimEvent.Type.UPGRADE_APPLIED)
+	e.value = mods.stack_list.size()
+	return true
+
+
+## Every battery's tuning = its base WeaponDef with the Modifiers applied. Ammo changes show at the
+## next wave start (rearm).
+func refresh_weapons() -> void:
+	for b: SimBattery in batteries:
+		b.def = mods.effective_weapon(weapons[b.index])
+
+
+## Restores the lowest-index destroyed city. Returns its index, or -1 when none is down.
+func rebuild_city() -> int:
+	for c: SimCity in cities:
+		if not c.alive:
+			c.alive = true
+			c.rebuilt_tick = tick
+			var e := _emit(SimEvent.Type.CITY_REBUILT, c.target_point())
+			e.city = c.index
+			return c.index
+	return -1
+
+
+func cities_down() -> int:
+	return cities.size() - cities_alive()
+
+
+## Opens the next draft (after the tally).
+func open_draft() -> Array[UpgradeDef]:
+	return draft.offer(mods, cities_down())
+
+
+func reroll_draft() -> Array[UpgradeDef]:
+	return draft.reroll(mods, cities_down())
+
+
+## Takes card `index` from the current offer and applies it. Returns the card (null if invalid).
+func pick_draft(index: int) -> UpgradeDef:
+	var pick := draft.take(index)
+	if pick != null:
+		apply_upgrade(pick)
+	return pick
+
+
 # ---------------------------------------------------------------- waves
 
 ## Starts a wave with an explicit spawn plan (ticks relative to now). Batteries are rebuilt and
@@ -118,6 +197,11 @@ func start_wave(wave_number: int, plan: Array[SimSpawn]) -> void:
 	_resupply_ticks = 0
 	for b: SimBattery in batteries:
 		b.rearm()
+	for c: SimCity in cities:
+		c.shield = mods.shield_hits_add if c.alive else 0
+	for k: int in turret_cooldowns.size():
+		turret_cooldowns[k] = 0
+	_family_enemy_hits.clear()
 	var e := _emit(SimEvent.Type.WAVE_START)
 	e.value = wave_number
 
@@ -149,6 +233,7 @@ func spawn_enemy_at(def: EnemyDef, start: Vector2, kind: SimEnemy.TargetKind, ta
 		aux: float = 0.0) -> SimEnemy:
 	var enemy := _make_enemy(def, start)
 	enemy.aux = aux
+	enemy.revealed = mods.radar
 	enemy.target_kind = kind
 	enemy.target_index = target_index
 	if target_index >= 0:
@@ -263,6 +348,10 @@ func cooldown_ticks_for(battery: int) -> int:
 
 
 func apply_emp(battery: int) -> void:
+	if mods.emp_immune:
+		var blocked := _emit(SimEvent.Type.EMP_BLOCKED, batteries[battery].launch_point())
+		blocked.battery = battery
+		return
 	batteries[battery].emp_ticks = roundi(Catalog.EMP_DISABLE_SECONDS / DT)
 	var e := _emit(SimEvent.Type.BATTERY_EMP, batteries[battery].launch_point())
 	e.battery = battery
@@ -294,7 +383,9 @@ func step() -> void:
 	_spawn_due()
 	_advance_interceptors()
 	_advance_enemies()
+	_advance_turrets()
 	_advance_explosions()
+	_resolve_arcs()
 	_check_wave_clear()
 	tick += 1
 
@@ -350,16 +441,28 @@ func _fire(command: FireCommand) -> void:
 	if b.def.warheads <= 1:
 		interceptors.append(_make_interceptor(family, index, start, target, flight, false, Vector2.ZERO))
 	else:
+		# Twin-Rail: mirrored Béziers at ±launch angle; an odd count adds a straight middle warhead
+		# (Overcharge: 3). Every warhead has the same flight time, so they converge in one tick.
 		var chord := target - start
 		var along := chord * (b.def.rail_ctrl_offset / tan(deg_to_rad(b.def.rail_launch_angle_deg)))
 		var perp := chord.orthogonal() * b.def.rail_ctrl_offset
-		for side: float in [1.0, -1.0]:
-			interceptors.append(_make_interceptor(family, index, start, target, flight, true, start + along + perp * side))
+		for side: float in rail_sides(b.def.warheads):
+			var curved := not is_zero_approx(side)
+			interceptors.append(_make_interceptor(family, index, start, target, flight, curved,
+				start + along + perp * side))
 	var e := _emit(SimEvent.Type.FIRED, target)
 	e.battery = index
 	e.family_id = family
 	e.value = b.def.warheads
 	e.flag = command.battery >= 0 and command.battery != index
+
+
+## Side factors for n converging warheads: +1 … −1 evenly (2 → [1, −1], 3 → [1, 0, −1]).
+static func rail_sides(n: int) -> Array[float]:
+	var out: Array[float] = []
+	for k: int in n:
+		out.append(1.0 - 2.0 * float(k) / float(maxi(n - 1, 1)))
+	return out
 
 
 func _make_interceptor(family: int, battery: int, start: Vector2, target: Vector2, flight: int,
@@ -389,16 +492,82 @@ func _advance_interceptors() -> void:
 		var it := interceptors[i]
 		if it.advance():
 			interceptors.remove_at(i)
-			var b := batteries[it.battery]
-			add_explosion(it.target, b.def.blast_radius, b.def.grow, b.def.hold, b.def.fade, b.def.damage,
-				it.family_id, it.battery, b.def.kill_score_mult)
+			detonate(it, it.target)
+		elif mods.fuze_radius > 0.0 and _fuze_trips(it.pos):
+			interceptors.remove_at(i)
+			var fuzed := _emit(SimEvent.Type.FUZED, it.pos)
+			fuzed.battery = it.battery
+			fuzed.family_id = it.family_id
+			detonate(it, it.pos)
 		else:
 			i += 1
+
+
+## Proximity Fuzes (DESIGN §9): an enemy (or an unbroken boss part) within fuze_radius.
+func _fuze_trips(at: Vector2) -> bool:
+	for enemy: SimEnemy in enemies:
+		var boss := enemy as SimBoss
+		if boss == null:
+			if enemy.pos.distance_to(at) <= mods.fuze_radius:
+				return true
+			continue
+		for part: BossPart in boss.parts:
+			if not part.is_broken() and boss.part_pos(part).distance_to(at) <= mods.fuze_radius:
+				return true
+	return false
+
+## An interceptor's warhead goes off at `at`: its blast, then the upgrade effects that hang off a
+## detonation (Cluster Flak bomblets, Cryo Shells).
+func detonate(it: SimInterceptor, at: Vector2) -> SimExplosion:
+	var b := batteries[it.battery]
+	var x := add_explosion(at, b.def.blast_radius, b.def.grow, b.def.hold, b.def.fade, b.def.damage,
+		it.family_id, it.battery, b.def.kill_score_mult)
+	if b.def.kind == WeaponDef.Kind.FLAK and mods.cluster_bomblets > 0:
+		_schedule_bomblets(x, b.def)
+	if mods.cryo_seconds > 0.0:
+		_apply_cryo(at, b.def.blast_radius)
+	return x
+
+
+## Cluster Flak (DESIGN §9): bomblets of radius × frac on a ring around the blast, a moment later,
+## in the parent's family (combo).
+func _schedule_bomblets(parent: SimExplosion, w: WeaponDef) -> void:
+	var delay := maxi(1, roundi(mods.cluster_delay / DT))
+	for k: int in mods.cluster_bomblets:
+		var ang := -PI * 0.5 + TAU * float(k) / float(mods.cluster_bomblets)
+		var x := _new_explosion(parent.pos + Vector2.from_angle(ang) * mods.cluster_ring,
+			w.blast_radius * mods.cluster_radius_frac, w.grow, w.hold, w.fade, w.damage, parent.family_id,
+			parent.owner_battery, parent.score_mult, true)
+		x.due_tick = tick + delay
+		x.parent_pos = parent.pos
+		x.bomblet = true
+		scheduled.append(x)
+
+
+## Cryo Shells (DESIGN §9): every non-boss enemy within cryo_radius_mult × the blast radius is
+## slowed by cryo_slow for cryo_seconds (a fresh hit restarts the timer).
+func _apply_cryo(at: Vector2, blast_radius: float) -> void:
+	var reach := blast_radius * mods.cryo_radius_mult
+	var count := 0
+	for enemy: SimEnemy in enemies:
+		if enemy.def.is_boss() or enemy.pos.distance_to(at) > reach:
+			continue
+		enemy.slow_ticks = roundi(mods.cryo_seconds / DT)
+		enemy.slow_mult = 1.0 - mods.cryo_slow
+		count += 1
+	if count > 0:
+		var e := _emit(SimEvent.Type.CRYO, at)
+		e.value = count
 
 
 ## Creates an explosion instance now. Public so tests and later systems (arcs, bomblets) share it.
 func add_explosion(at: Vector2, radius: float, grow: float, hold: float, fade: float, damage: int,
 		family: int, owner: int, score_mult: float, harmful: bool = true) -> SimExplosion:
+	return _activate(_new_explosion(at, radius, grow, hold, fade, damage, family, owner, score_mult, harmful))
+
+
+func _new_explosion(at: Vector2, radius: float, grow: float, hold: float, fade: float, damage: int,
+		family: int, owner: int, score_mult: float, harmful: bool) -> SimExplosion:
 	var x := SimExplosion.new()
 	x.id = _take_id()
 	x.family_id = family if family > 0 else x.id
@@ -411,12 +580,16 @@ func add_explosion(at: Vector2, radius: float, grow: float, hold: float, fade: f
 	x.damage = damage
 	x.score_mult = score_mult
 	x.harmful = harmful
+	return x
+
+
+func _activate(x: SimExplosion) -> SimExplosion:
 	explosions.append(x)
-	var e := _emit(SimEvent.Type.EXPLOSION, at)
+	var e := _emit(SimEvent.Type.EXPLOSION, x.pos)
 	e.explosion_id = x.id
 	e.family_id = x.family_id
-	e.battery = owner
-	e.flag = harmful
+	e.battery = x.owner_battery
+	e.flag = x.harmful
 	return x
 
 
@@ -424,7 +597,11 @@ func _advance_enemies() -> void:
 	var i := 0
 	while i < enemies.size():
 		var enemy := enemies[i]
-		var result := enemy.update(self, DT)
+		var dt := DT
+		if enemy.slow_ticks > 0:
+			enemy.slow_ticks -= 1
+			dt = DT * enemy.slow_mult
+		var result := enemy.update(self, dt)
 		if result == SimEnemy.Step.FLYING:
 			i += 1
 			continue
@@ -506,10 +683,16 @@ func _impact(enemy: SimEnemy) -> void:
 		set_battery_offline(enemy.target_index)
 
 
-## A warhead or a beam reaches a city: it is destroyed if it stood (shields arrive in S3).
+## A warhead or a beam reaches a city: a shield absorbs it (one charge), otherwise the city falls.
 func strike_city(index: int) -> void:
 	var city := cities[index]
 	if not city.alive:
+		return
+	if city.shield > 0:
+		city.shield -= 1
+		var absorbed := _emit(SimEvent.Type.SHIELD_ABSORB, city.target_point())
+		absorbed.city = city.index
+		absorbed.value = city.shield
 		return
 	city.alive = false
 	wave_perfect = false
@@ -522,6 +705,14 @@ func strike_city(index: int) -> void:
 
 
 func _advance_explosions() -> void:
+	var k := 0
+	while k < scheduled.size():
+		var pending := scheduled[k]
+		if tick >= pending.due_tick:
+			scheduled.remove_at(k)
+			_activate(pending)
+		else:
+			k += 1
 	var i := 0
 	while i < explosions.size():
 		var x := explosions[i]
@@ -549,6 +740,7 @@ func _collide(x: SimExplosion) -> void:
 			i += 1
 			continue
 		x.hit_set[enemy.id] = true
+		_mark_family_hit(x.family_id, enemy.id)
 		enemy.hp -= x.damage
 		_note_hit(x)
 		var hit := _emit(SimEvent.Type.ENEMY_HIT, enemy.pos)
@@ -651,7 +843,115 @@ func _award_kill(enemy: SimEnemy, base_points: int, x: SimExplosion) -> int:
 	kill.battery = x.owner_battery
 	kill.points = points
 	kill.value = k
+	_on_kill(enemy, x)
 	return points
+
+
+## Upgrade effects that hang off a kill: chain arcs and the EMP-hardened drone burst.
+func _on_kill(enemy: SimEnemy, x: SimExplosion) -> void:
+	if mods.arcs_add > 0 and x.arc_generation < mods.arc_generations and not enemy.def.is_boss():
+		var req := ArcRequest.new()
+		req.from = enemy.pos
+		req.source = x
+		req.generation = x.arc_generation + 1
+		_arc_queue.append(req)
+	if enemy.def.kind == EnemyDef.Kind.EMP_DRONE and mods.drone_burst_radius > 0.0:
+		var burst := add_explosion(enemy.pos, mods.drone_burst_radius, Catalog.DRONE_BURST_GROW,
+			Catalog.DRONE_BURST_HOLD, Catalog.DRONE_BURST_FADE, mods.drone_burst_damage, x.family_id,
+			x.owner_battery, x.score_mult)
+		burst.drone_burst = true
+
+
+## Chain-Lightning Arcs (DESIGN §9): each queued kill jumps to the arcs_add nearest enemies within
+## arc_range that neither the source blast nor this family's arcs have hit, for arc_damage each. An
+## arc kill queues one more generation (arcs chain once). Bosses are never arc targets.
+func _resolve_arcs() -> void:
+	while not _arc_queue.is_empty():
+		var req: ArcRequest = _arc_queue.pop_front()
+		var src := req.source
+		for _k: int in mods.arcs_add:
+			var hit_by_family: Dictionary = _family_enemy_hits.get(src.family_id, {})
+			var best: SimEnemy = null
+			var best_d := mods.arc_range
+			for enemy: SimEnemy in enemies:
+				if enemy.def.is_boss() or hit_by_family.has(enemy.id):
+					continue
+				var d := enemy.pos.distance_to(req.from)
+				if d <= best_d:
+					best_d = d
+					best = enemy
+			if best == null:
+				break
+			var arc := _new_explosion(best.pos, 0.0, 0.0, 0.0, 0.0, mods.arc_damage, src.family_id,
+				src.owner_battery, src.score_mult, true)
+			arc.arc_generation = req.generation
+			var e := _emit(SimEvent.Type.ARC, best.pos)
+			e.from_pos = req.from
+			e.enemy_id = best.id
+			e.family_id = src.family_id
+			e.value = req.generation
+			direct_hit(best, arc)
+
+
+## Damages one enemy outside the blast collision (arcs, CIWS): emits ENEMY_HIT, and on a kill removes
+## it and scores it through `x`. Returns true on a kill.
+func direct_hit(enemy: SimEnemy, x: SimExplosion) -> bool:
+	x.hit_set[enemy.id] = true
+	_mark_family_hit(x.family_id, enemy.id)
+	enemy.hp -= x.damage
+	_note_hit(x)
+	var hit := _emit(SimEvent.Type.ENEMY_HIT, enemy.pos)
+	hit.enemy_id = enemy.id
+	hit.explosion_id = x.id
+	hit.family_id = x.family_id
+	hit.battery = x.owner_battery
+	if enemy.hp > 0:
+		return false
+	enemy.alive = false
+	enemies.erase(enemy)
+	_award_kill(enemy, enemy.def.points, x)
+	return true
+
+
+func _mark_family_hit(family: int, enemy_id: int) -> void:
+	if not _family_enemy_hits.has(family):
+		_family_enemy_hits[family] = {}
+	var hits: Dictionary = _family_enemy_hits[family]
+	hits[enemy_id] = true
+
+
+## Auto-CIWS (DESIGN §9): each owned turret shoots the nearest non-boss threat below ciws_floor_y
+## within ciws_range of its mount, ciws_damage per shot, one shot per ciws_interval.
+func _advance_turrets() -> void:
+	for k: int in mods.turret_count():
+		if turret_cooldowns[k] > 0:
+			turret_cooldowns[k] -= 1
+		if turret_cooldowns[k] > 0:
+			continue
+		var mount := turret_mount(k)
+		var best: SimEnemy = null
+		var best_d := mods.ciws_range
+		for enemy: SimEnemy in enemies:
+			if enemy.def.is_boss() or enemy.pos.y < mods.ciws_floor_y:
+				continue
+			var d := enemy.pos.distance_to(mount)
+			if d <= best_d:
+				best_d = d
+				best = enemy
+		if best == null:
+			continue
+		turret_cooldowns[k] = maxi(1, roundi(mods.ciws_interval / DT))
+		var shot := _new_explosion(best.pos, 0.0, 0.0, 0.0, 0.0, mods.ciws_damage, 0, -1, 1.0, true)
+		shot.family_id = shot.id
+		var e := _emit(SimEvent.Type.CIWS_SHOT, best.pos)
+		e.from_pos = mount
+		e.enemy_id = best.id
+		e.value = k
+		direct_hit(best, shot)
+
+
+static func turret_mount(k: int) -> Vector2:
+	return Vector2(Catalog.CIWS_MOUNT_XS[k], Catalog.CIWS_MOUNT_Y)
 
 
 ## Adds the wave tally (DESIGN §8) to the score. Called once when a wave clears.
@@ -673,7 +973,7 @@ func tally_wave() -> WaveTally:
 
 
 func _check_wave_clear() -> void:
-	if wave_active and _spawns.is_empty() and enemies.is_empty() and interceptors.is_empty():
+	if wave_active and _spawns.is_empty() and enemies.is_empty() and interceptors.is_empty() and scheduled.is_empty():
 		wave_active = false
 		var e := _emit(SimEvent.Type.WAVE_CLEAR)
 		e.value = wave
@@ -693,15 +993,22 @@ func state_hash() -> int:
 	var parts: Array = [tick, wave, wave_active, game_over, score, shots_fired, rng.state, _next_id,
 		_commands.size(), _spawns.size(), wave_perfect, _resupply_ticks]
 	parts.append_array(stats.hash_parts())
+	parts.append_array(mods.hash_parts())
+	parts.append_array(draft.hash_parts())
 	for b: SimBattery in batteries:
 		parts.append_array([b.ammo, b.cooldown_ticks, b.emp_ticks, b.offline])
 	for c: SimCity in cities:
-		parts.append_array([c.alive, c.skyline_seed])
+		parts.append_array([c.alive, c.skyline_seed, c.shield])
+	parts.append_array(turret_cooldowns)
+	parts.append(_arc_queue.size())
 	for e: SimEnemy in enemies:
-		parts.append_array([e.id, e.hp, e.pos, e.speed, e.target_kind, e.target_index, e.aux, e.age_ticks])
+		parts.append_array([e.id, e.hp, e.pos, e.speed, e.target_kind, e.target_index, e.aux, e.age_ticks,
+			e.slow_ticks])
 		parts.append_array(e.hash_parts())
 	for it: SimInterceptor in interceptors:
 		parts.append_array([it.id, it.family_id, it.battery, it.pos, it.target, it.elapsed_ticks, it.flight_ticks])
 	for x: SimExplosion in explosions:
 		parts.append_array([x.id, x.family_id, x.pos, x.age_ticks, x.radius_now, x.damage, x.hit_set.keys()])
+	for x: SimExplosion in scheduled:
+		parts.append_array([x.id, x.pos, x.due_tick])
 	return hash(parts)

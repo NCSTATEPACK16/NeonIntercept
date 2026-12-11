@@ -156,38 +156,50 @@
         {
           "id": "S3.1",
           "title": "Upgrade framework (Modifiers) + draft generator",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T04:05Z after: NEON_VERIFY PASS session=S3 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=85s"
+          ]
         },
         {
           "id": "S3.2",
           "title": "Weapon & stat upgrades (9)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T04:10Z after: NEON_VERIFY PASS session=S3 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=84s"
+          ]
         },
         {
           "id": "S3.3",
           "title": "Defensive systems (7)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T04:17Z after: NEON_VERIFY PASS session=S3 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=88s"
+          ]
         },
         {
           "id": "S3.4",
           "title": "Tally + draft UI; wave1 -> upgrade -> wave2 acceptance",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T04:24Z after: NEON_VERIFY PASS session=S3 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=81s"
+          ]
         },
         {
           "id": "S3.5",
           "title": "Modes (Endless, Daily Strike) + SaveStore persistence",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T04:31Z after: NEON_VERIFY PASS session=S3 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=82s"
+          ]
         },
         {
           "id": "S3.6",
           "title": "Balance pass 1 (bot drafts) + BALANCE.md",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T05:02Z after: NEON_VERIFY PASS session=S3 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=106s"
+          ]
         }
       ],
       "branch": "s3-command-doctrine",

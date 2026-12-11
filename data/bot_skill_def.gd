@@ -9,6 +9,12 @@ enum Priority { NEAREST, TIME_TO_IMPACT }
 ## clusters and bosses, Rail for armour/stealth, Flak otherwise). Falls back to AUTO when the
 ## wanted battery isn't ready.
 enum BatteryChoice { AUTO, SENSIBLE, SPECIALIST }
+## How the bot drafts (S3.6): FIRST takes the left-most card (an uninformed pick: offers are
+## random) and never rerolls; STATS scores cards by their raw numbers (Catalog.BOT_CARD_VALUES_STATS);
+## EXPERT scores them by what wins runs (Catalog.BOT_CARD_VALUES_EXPERT), discounts stacks it
+## already owns and spends the reroll on a weak offer. Both scoring styles value Rebuild City more
+## for every destroyed city.
+enum DraftStyle { FIRST, STATS, EXPERT }
 
 @export var id: StringName = &""
 ## Seconds between first seeing a threat and being able to shoot at it.
@@ -21,3 +27,4 @@ enum BatteryChoice { AUTO, SENSIBLE, SPECIALIST }
 @export var battery_choice: BatteryChoice = BatteryChoice.AUTO
 ## False: hidden Stealth Gliders are ignored until they reappear on radar.
 @export var tracks_hidden: bool = true
+@export var draft_style: DraftStyle = DraftStyle.STATS

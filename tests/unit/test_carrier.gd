@@ -164,7 +164,7 @@ func test_defeat_scores_and_finale() -> void:
 func test_boss_slot_and_escort_budget() -> void:
 	var w15 := WaveDirector.build(1983, 15)
 	expect_true(w15.boss != null and w15.boss.kind == EnemyDef.Kind.CARRIER, "W15 = Orbital Carrier")
-	expect_eq(w15.escort_budget, 40, "escorts use 60% of B(15)=68")
+	expect_eq(w15.escort_budget, 98, "escorts use 60% of B(15)=164")
 	expect_eq(w15.count_of(EnemyDef.Kind.CARRIER), 1, "one carrier spawn")
 	expect_eq(w15.spawns[0].def.kind, EnemyDef.Kind.CARRIER, "the carrier comes first")
 	expect_true(WaveDirector.build(1983, 14).boss == null, "W14 has no boss")

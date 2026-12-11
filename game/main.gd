@@ -13,14 +13,18 @@ const QA_SEED := 77
 const QA_ENGAGE_Y := 300.0
 ## Chaos frame: wave 12; the bot holds fire while the salvos stack up, then engages until the freeze.
 const QA_CHAOS_WAVE := 12
-const QA_CHAOS_HOLD_SECONDS := 12.0
-const QA_CHAOS_SECONDS := 12.6
+const QA_CHAOS_HOLD_SECONDS := 4.4
+const QA_CHAOS_SECONDS := 5.0
 
 @onready var run: RunController = %RunController
 @onready var camera: Camera2D = %Camera
 @onready var hud: Hud = %Hud
 @onready var reticle: ReticleLayer = %Reticle
 @onready var fx: FxLayer = %Fx
+@onready var draft_screen: DraftScreen = %DraftScreen
+@onready var tally_panel: TallyPanel = %TallyPanel
+@onready var strip: UpgradeStrip = %UpgradeStrip
+@onready var mode_panel: ModePanel = %ModePanel
 
 var layers: Array[ViewLayer] = []
 var autotest: bool = false
@@ -36,6 +40,12 @@ func _ready() -> void:
 		layer.bind(run)
 		layers.append(layer)
 	hud.bind(run)
+	draft_screen.bind(run)
+	draft_screen.strip = strip
+	tally_panel.bind(run)
+	strip.bind(run)
+	mode_panel.bind(run)
+	run.run_finished.connect(_on_run_finished)
 	run.sim_events.connect(fx.on_events)
 	get_viewport().size_changed.connect(refresh_layout)
 	refresh_layout()
@@ -48,6 +58,25 @@ func _pick_seed() -> int:
 	if autotest or DisplayServer.get_name() == "headless":
 		return DEFAULT_SEED
 	return int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
+
+
+## Starts a run in `mode` (DESIGN §7). Endless is refused until the first victory. The Daily Strike
+## is seeded by today's UTC date. Returns false when refused.
+func start_mode(mode: RunModes.Mode) -> bool:
+	if mode == RunModes.Mode.ENDLESS and not SaveStore.game.endless_unlocked():
+		return false
+	var seed_value := _pick_seed()
+	if mode == RunModes.Mode.DAILY:
+		seed_value = RunModes.daily_seed(SaveStore.utc_date())
+	run.start_run(seed_value, [] as Array[SimSpawn], 1, mode)
+	return true
+
+
+## Records every finished run (DESIGN §15); the mode panel shows what changed.
+func _on_run_finished(victory: bool) -> void:
+	var s := run.sim
+	mode_panel.last_result = SaveStore.record_run(s.score, s.wave, victory, s.run_seed, s.stats.best_combo,
+		RunModes.save_name(run.mode))
 
 
 func shots_fired() -> int:
@@ -71,6 +100,10 @@ func apply_layout(logical: Vector2, safe: Rect2) -> void:
 	for layer: ViewLayer in layers:
 		layer.set_view_rect(view)
 	hud.apply_layout(safe)
+	draft_screen.apply_layout(safe)
+	tally_panel.apply_layout(safe)
+	strip.position = Vector2(safe.get_center().x, safe.position.y + Hud.STRIP_TOP)
+	mode_panel.apply_layout(safe)
 
 
 func _notification(what: int) -> void:
@@ -104,6 +137,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if motion.device != InputEvent.DEVICE_ID_EMULATION and Time.get_ticks_msec() - _last_touch_msec > TOUCH_MOUSE_GUARD_MS:
 			reticle.show_mouse = true
 		return
+	if run.state == RunController.State.DRAFT:
+		_draft_key(event)
+		return
 	if event.is_action_pressed(&"arm_flak"):
 		run.arm(0)
 	elif event.is_action_pressed(&"arm_plasma"):
@@ -118,7 +154,34 @@ func _unhandled_input(event: InputEvent) -> void:
 		run.restart()
 
 
+## Draft keys (DESIGN §2): 1/2/3 take a card, R rerolls; pause still works.
+func _draft_key(event: InputEvent) -> void:
+	if event.is_action_pressed(&"arm_flak"):
+		run.pick(0)
+	elif event.is_action_pressed(&"arm_plasma"):
+		run.pick(1)
+	elif event.is_action_pressed(&"arm_rail"):
+		run.pick(2)
+	elif event.is_action_pressed(&"restart"):
+		run.reroll()
+	elif event.is_action_pressed(&"pause"):
+		run.set_paused(not run.paused)
+
+
 func _tap(screen_position: Vector2) -> void:
+	if run.state == RunController.State.DRAFT and not run.paused:
+		# The HUD canvas layer has no transform: screen (viewport) coordinates are its coordinates.
+		var target := draft_screen.hit(screen_position)
+		if target == DraftScreen.HIT_REROLL:
+			run.reroll()
+		elif target >= 0:
+			run.pick(target)
+		return
+	if run.is_run_over():
+		var picked := mode_panel.hit(screen_position)
+		if picked >= 0:
+			start_mode(picked as RunModes.Mode)
+			return
 	var world := get_canvas_transform().affine_inverse() * screen_position
 	reticle.mark_tap(world)
 	run.handle_tap(world)
@@ -127,12 +190,13 @@ func _tap(screen_position: Vector2) -> void:
 # ---------------------------------------------------------------- visual QA (tests/qa/capture.gd)
 
 func qa_scenarios() -> PackedStringArray:
-	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos"])
+	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft", "modes"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
 ## a Plasma cloud, a destroyed city and the Rail silo armed.
 func qa_prepare(scenario: String) -> void:
+	fx.age_scale = 1.0
 	if scenario == "bestiary":
 		_qa_bestiary()
 		return
@@ -141,6 +205,18 @@ func qa_prepare(scenario: String) -> void:
 		return
 	if scenario == "chaos":
 		_qa_chaos()
+		return
+	if scenario == "arsenal":
+		_qa_arsenal()
+		return
+	if scenario == "defense":
+		_qa_defense()
+		return
+	if scenario == "modes":
+		_qa_modes()
+		return
+	if scenario == "tally" or scenario == "draft":
+		_qa_tally_and_draft(scenario == "draft")
 		return
 	if scenario != "midwave":
 		return
@@ -247,6 +323,113 @@ func _qa_chaos() -> void:
 			for c: FireCommand in bot.think(run.sim):
 				run.sim.queue_command(c)
 		run.advance_ticks(1)
+
+
+## S3.2 weapon upgrades on screen: Wider Warheads ×2 (bigger rings), a Plasma Afterburn cloud,
+## Cluster Flak bomblets on their ring, Cryo frost on enemies near the Flak blast, and a 3-warhead
+## Overcharged Twin-Rail salvo in flight.
+func _qa_arsenal() -> void:
+	var hold: Array[SimSpawn] = [SimSpawn.new(1_000_000, Catalog.icbm(), 720.0, SimEnemy.TargetKind.CITY, 0)]
+	run.auto_step = false
+	run.start_run(QA_SEED, hold)
+	fx.clear()
+	var s := run.sim
+	for id: StringName in [&"wide_warheads", &"wide_warheads", &"plasma_afterburn", &"cluster_flak",
+			&"cryo_shells", &"rail_overcharge"]:
+		s.apply_upgrade(Catalog.upgrade(id))
+	s.start_wave(3, hold)
+	run.wave_number = 3
+	_qa_place(s, Catalog.icbm(), Vector2(530.0, 470.0), SimEnemy.TargetKind.CITY, 3, 0.0)
+	_qa_place(s, Catalog.mirv(), Vector2(262.0, 560.0), SimEnemy.TargetKind.CITY, 0, 486.0)
+	_qa_place(s, Catalog.icbm(), Vector2(1080.0, 250.0), SimEnemy.TargetKind.CITY, 5, 0.0)
+	_qa_place(s, Catalog.bunker(), Vector2(1150.0, 420.0), SimEnemy.TargetKind.BATTERY, 2, 0.0)
+	for t: int in 60:
+		if t == 0:
+			s.fire(Vector2(880.0, 640.0), 1)
+		if t == 24:
+			s.fire(Vector2(400.0, 500.0), 0)
+		if t == 40:
+			s.fire(Vector2(1000.0, 330.0), 2)
+		run.advance_ticks(1)
+
+
+## S3.3 defensive systems: double-charged shield domes, a city rising from Rebuild, two CIWS turrets
+## (one tracer), a chain-lightning arc pair, Overwatch Radar predicted paths and a revealed glider.
+## Pulses are frozen so the short-lived tracer and arcs survive the capture's settle frames.
+func _qa_defense() -> void:
+	var hold: Array[SimSpawn] = [SimSpawn.new(1_000_000, Catalog.icbm(), 720.0, SimEnemy.TargetKind.CITY, 0)]
+	run.auto_step = false
+	run.start_run(QA_SEED, hold)
+	fx.clear()
+	var s := run.sim
+	for id: StringName in [&"city_shields", &"city_shields", &"ciws_turret", &"ciws_turret", &"chain_arcs",
+			&"overwatch_radar", &"emp_hardening"]:
+		s.apply_upgrade(Catalog.upgrade(id))
+	s.cities[4].alive = false
+	s.cities[1].alive = false
+	s.start_wave(7, hold)
+	run.wave_number = 7
+	s.strike_city(5)
+	for spawn: Array in [[220.0, 0, SimEnemy.TargetKind.CITY], [980.0, 3, SimEnemy.TargetKind.CITY],
+			[1250.0, 1, SimEnemy.TargetKind.BATTERY], [480.0, 5, SimEnemy.TargetKind.CITY]]:
+		var e := s.spawn_enemy(Catalog.icbm(), float(spawn[0]), spawn[2] as SimEnemy.TargetKind, int(spawn[1]))
+		e.pos.y = 160.0
+	var glider := s.spawn_enemy(Catalog.stealth(), 1300.0, SimEnemy.TargetKind.CITY, 2, -300.0) as SimGlider
+	s.apply_upgrade(Catalog.upgrade(&"rebuild_city"))
+	for _i: int in 36:
+		run.advance_ticks(1)
+	glider.age_ticks = roundi(Catalog.STEALTH_VISIBLE_SECONDS / BattleSim.DT) + 10
+	_qa_place(s, Catalog.icbm(), Vector2(560.0, 420.0), SimEnemy.TargetKind.CITY, 2, 0.0)
+	_qa_place(s, Catalog.icbm(), Vector2(660.0, 440.0), SimEnemy.TargetKind.CITY, 3, 0.0)
+	_qa_place(s, Catalog.bunker(), Vector2(520.0, 520.0), SimEnemy.TargetKind.CITY, 0, 0.0)
+	_qa_place(s, Catalog.icbm(), Vector2(700.0, 880.0), SimEnemy.TargetKind.CITY, 3, 0.0, 200.0)
+	s.add_explosion(Vector2(560.0, 420.0), 12.0, 0.05, 0.3, 0.3, 1, 0, 0, 1.0)
+	for _i: int in 3:
+		run.advance_ticks(1)
+	fx.age_scale = 0.0
+
+
+## The S3.4 screens: the wave tally fully counted up (PERFECT), or the draft with a card that
+## would stack (II), an Uncommon and the red-framed trade-off, over a quiet battlefield.
+func _qa_tally_and_draft(draft: bool) -> void:
+	var hold: Array[SimSpawn] = [SimSpawn.new(1_000_000, Catalog.icbm(), 720.0, SimEnemy.TargetKind.CITY, 0)]
+	run.auto_step = false
+	run.start_run(QA_SEED, hold)
+	fx.clear()
+	var s := run.sim
+	for id: StringName in [&"wide_warheads", &"city_shields", &"chain_arcs"]:
+		s.apply_upgrade(Catalog.upgrade(id))
+	s.start_wave(4, hold)
+	run.wave_number = 4
+	run.advance_ticks(2)
+	s.tally_wave()
+	run.state = RunController.State.WAVE_CLEAR
+	run.state_ticks = 0
+	tally_panel.elapsed = 5.0
+	if not draft:
+		run.state = RunController.State.TALLY
+		return
+	run.state = RunController.State.TALLY
+	run.state_ticks = roundi(Catalog.TALLY_SECONDS / BattleSim.DT)
+	run.advance_ticks(1)
+	var offer: Array[UpgradeDef] = [Catalog.upgrade(&"wide_warheads"), Catalog.upgrade(&"plasma_afterburn"),
+		Catalog.upgrade(&"overclock")]
+	s.draft.current = offer
+	run.draft_changed.emit(offer)
+
+
+## S3.5 run-over screen: GAME OVER with the mode buttons (DEPLOY, DAILY STRIKE official, ENDLESS
+## locked), the records line and a NEW RECORD flare.
+func _qa_modes() -> void:
+	SaveStore.game = SaveGame.new()
+	run.auto_step = false
+	run.start_run(QA_SEED, [] as Array[SimSpawn], 6)
+	fx.clear()
+	run.sim.score = 48210
+	for c: int in Catalog.CITY_XS.size():
+		run.sim.strike_city(c)
+	run.advance_ticks(1 + roundi(Catalog.RETRY_DELAY_SECONDS / BattleSim.DT))
+	fx.clear()
 
 
 func _qa_place(s: BattleSim, def: EnemyDef, at: Vector2, kind: SimEnemy.TargetKind, index: int, aux: float,

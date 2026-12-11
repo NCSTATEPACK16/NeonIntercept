@@ -31,6 +31,10 @@ func _run() -> void:
 		print("CAPTURE FAIL: cannot load res://scenes/Main.tscn")
 		quit(1)
 		return
+	var store := root.get_node_or_null("/root/SaveStore")
+	if store != null:
+		# QA runs never write the player's save.
+		store.call("use_path", "user://neon_save_qa.json")
 	var main := packed.instantiate()
 	root.add_child(main)
 	await _settle(45)

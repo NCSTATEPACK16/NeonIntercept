@@ -7,10 +7,12 @@ extends Control
 const MARGIN := 18.0
 const PAUSE_RESERVE := 110.0
 const SCORE_SIZE := Vector2(440.0, 56.0)
-const WAVE_SIZE := Vector2(260.0, 44.0)
+const WAVE_SIZE := Vector2(380.0, 44.0)
 const BANNER_SIZE := Vector2(900.0, 96.0)
 const HINT_SIZE := Vector2(900.0, 40.0)
 const BANNER_Y := 0.34
+## The upgrade strip's top edge, below the score.
+const STRIP_TOP := 84.0
 ## Score count-up: closes this share of the gap per second, and at least COUNT_MIN_RATE points/s.
 const COUNT_GAP_RATE := 6.0
 const COUNT_MIN_RATE := 400.0
@@ -72,7 +74,7 @@ func _process(delta: float) -> void:
 		shown_score = float(s.score)
 	shown_score = count_up(shown_score, float(s.score), delta)
 	score_label.text = "%07d" % roundi(shown_score)
-	wave_label.text = "WAVE %d / %d" % [maxi(run.wave_number, 1), Catalog.RUN_WAVES]
+	wave_label.text = wave_text(run.mode, run.wave_number)
 	var banner := ""
 	var hint := ""
 	var banner_color := Palette.CITY_LINE
@@ -90,11 +92,10 @@ func _process(delta: float) -> void:
 				else:
 					hint = "DEFEND THE CITIES"
 			RunController.State.WAVE_CLEAR, RunController.State.TALLY:
+				# The count-up lines are drawn by TallyPanel.
 				banner = "PERFECT" if s.last_tally != null and s.last_tally.perfect else "WAVE CLEAR"
-				hint = tally_text(s.last_tally)
-			RunController.State.DRAFT:
-				banner = "REARMING"
-				hint = "WAVE %d INCOMING" % (run.wave_number + 1)
+				if s.last_tally != null and s.last_tally.perfect:
+					banner_color = Palette.RARITY_RARE
 			RunController.State.GAME_OVER:
 				banner = "GAME OVER"
 				banner_color = Palette.HUD_WARN
@@ -107,6 +108,17 @@ func _process(delta: float) -> void:
 	hint_label.text = hint
 	banner_label.add_theme_color_override("font_color", banner_color)
 	banner_label.add_theme_color_override("font_outline_color", Color(banner_color, 0.22))
+
+
+## "WAVE 3 / 15", "DAILY  WAVE 3 / 15" or "ENDLESS  WAVE 17".
+static func wave_text(mode: RunModes.Mode, wave: int) -> String:
+	var w := maxi(wave, 1)
+	match mode:
+		RunModes.Mode.ENDLESS:
+			return "ENDLESS  WAVE %d" % w
+		RunModes.Mode.DAILY:
+			return "DAILY  WAVE %d / %d" % [w, Catalog.RUN_WAVES]
+	return "WAVE %d / %d" % [w, Catalog.RUN_WAVES]
 
 
 static func count_up(shown: float, target: float, delta: float) -> float:

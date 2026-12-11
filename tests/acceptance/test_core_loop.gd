@@ -156,6 +156,9 @@ func test_wave_clear_then_next_wave() -> void:
 	expect_true(_advance_until(main, func() -> bool: return main.run.state == RunController.State.WAVE_CLEAR, 1500),
 		"wave clears when everything spawned has resolved")
 	expect_eq(WebHooks.last_state, "PLAYING", "WAVE_CLEAR still reads PLAYING on the page")
+	expect_true(_advance_until(main, func() -> bool: return main.run.state == RunController.State.DRAFT, 400),
+		"the tally leads to the draft")
+	expect_true(main.run.pick(0), "take a card (the draft waits for the player since S3.4)")
 	expect_true(_advance_until(main, func() -> bool: return main.run.sim.wave == 2, 400), "next wave starts")
 	expect_eq(main.run.state, RunController.State.PLAYING, "back to PLAYING")
 

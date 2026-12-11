@@ -13,6 +13,8 @@ var _passed: int = 0
 var _total: int = 0
 var _failed: PackedStringArray = PackedStringArray()
 var _finished: bool = false
+## Tests never touch the player's save: the SaveStore autoload is pointed at a fresh throwaway file.
+const TEST_SAVE_PATH := "user://neon_save_tests.json"
 
 
 func _initialize() -> void:
@@ -21,6 +23,15 @@ func _initialize() -> void:
 	if _args.has("watchdog"):
 		_watchdog_ms = int(str(_args["watchdog"])) * 1000
 	_run_all.call_deferred()
+
+
+func _isolate_save() -> void:
+	for path: String in [TEST_SAVE_PATH, SaveGame.backup_path(TEST_SAVE_PATH), SaveGame.temp_path(TEST_SAVE_PATH)]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var store := root.get_node_or_null("/root/SaveStore")
+	if store != null:
+		store.call("use_path", TEST_SAVE_PATH)
 
 
 func _process(_delta: float) -> bool:
@@ -33,6 +44,7 @@ func _process(_delta: float) -> bool:
 
 func _run_all() -> void:
 	await process_frame  # let autoloads finish _ready()
+	_isolate_save()
 	var dirs := PackedStringArray(["res://tests/unit", "res://tests/acceptance"])
 	if _args.has("dirs"):
 		dirs = str(_args["dirs"]).split(",", false)

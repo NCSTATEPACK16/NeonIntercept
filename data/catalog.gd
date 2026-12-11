@@ -36,10 +36,13 @@ const IMPACT_HOLD := 0.10
 const IMPACT_FADE := 0.45
 
 # ---------------------------------------------------------------- waves (DESIGN §6/§7)
-const SPEED_SCALE_PER_WAVE := 0.06
-const SPEED_SCALE_CAP := 1.8
-const BUDGET_BASE := 8
-const BUDGET_PER_WAVE := 4
+## Enemy speed ×(2.6 + 0.10·(wave−1)), capped ×6.0 for endless (DESIGN §6, D029).
+const SPEED_SCALE_BASE := 2.6
+const SPEED_SCALE_PER_WAVE := 0.10
+const SPEED_SCALE_CAP := 6.0
+## Wave budget B(w) = 14 + 10w (DESIGN §7, D030).
+const BUDGET_BASE := 14
+const BUDGET_PER_WAVE := 10
 const SALVO_MIN := 2
 const SALVO_MAX := 5
 const SALVO_GAP_FIRST := 3.0
@@ -50,8 +53,6 @@ const FIRST_SALVO_DELAY := 0.5
 const SALVO_SPREAD_SECONDS := 0.35
 const WAVE_CLEAR_SECONDS := 1.0
 const TALLY_SECONDS := 2.0
-## The draft screen arrives in S3; until then DRAFT shows briefly and auto-continues.
-const DRAFT_PLACEHOLDER_SECONDS := 0.5
 const RETRY_DELAY_SECONDS := 1.0
 ## Boss waves spend this share of B(w) on escorts (DESIGN §7).
 const BOSS_ESCORT_SHARE := 0.6
@@ -139,6 +140,24 @@ const MOTHERSHIP_GLIDERS_PER_LAUNCH := 2
 ## Launched drones drop this far either side of the launcher.
 const LAUNCH_SIDE_OFFSET := 40.0
 
+
+# ---------------------------------------------------------------- upgrades & draft (DESIGN §9)
+const DRAFT_OFFER_SIZE := 3
+## Rarity roll per slot: Common / Uncommon / Rare.
+const DRAFT_RARITY_WEIGHTS: Array[float] = [60.0, 30.0, 10.0]
+## After this many drafts in a row without a Rare, the next draft's slot 3 is Rare.
+const DRAFT_PITY_DRAFTS := 3
+## Rebuild City takes slot 1 with this chance when at least DRAFT_REBUILD_SLOT1_MIN_DOWN cities are down.
+const DRAFT_REBUILD_SLOT1_CHANCE := 0.5
+const DRAFT_REBUILD_SLOT1_MIN_DOWN := 2
+const DRAFT_REROLLS_PER_RUN := 1
+## Auto-CIWS turret mounts on the ridge (DESIGN §3): the first turret, then the second.
+const CIWS_MOUNT_XS: Array[float] = [620.0, 820.0]
+const CIWS_MOUNT_Y := 962.0
+## EMP Hardening drone burst lifecycle (radius and damage come from the upgrade's params).
+const DRONE_BURST_GROW := 0.18
+const DRONE_BURST_HOLD := 0.10
+const DRONE_BURST_FADE := 0.30
 
 static func weapons() -> Array[WeaponDef]:
 	var out: Array[WeaponDef] = []
@@ -231,7 +250,7 @@ static func is_boss_wave(wave: int) -> bool:
 
 
 static func enemy_speed_scale(wave: int) -> float:
-	return minf(1.0 + SPEED_SCALE_PER_WAVE * float(maxi(wave, 1) - 1), SPEED_SCALE_CAP)
+	return minf(SPEED_SCALE_BASE + SPEED_SCALE_PER_WAVE * float(maxi(wave, 1) - 1), SPEED_SCALE_CAP)
 
 
 ## Score multiplier m = 1 + 0.1·(wave − 1).
@@ -250,6 +269,28 @@ static func salvo_gap(wave: int) -> float:
 
 # ---------------------------------------------------------------- AutoPilot (DESIGN §17)
 const BOT_SKILLS: Array[StringName] = [&"novice", &"veteran", &"ace"]
+## Bot draft heuristics (DESIGN §17, S3.6): the value of each card per draft style.
+## STATS (Veteran) trusts the big numbers: ammo and blast size first.
+const BOT_CARD_VALUES_STATS: Dictionary = {
+	&"deep_magazines": 9.0, &"wide_warheads": 8.0, &"overclock": 7.0, &"cluster_flak": 7.0,
+	&"rapid_loaders": 6.0, &"rail_overcharge": 6.0, &"plasma_afterburn": 5.0, &"hot_propellant": 5.0,
+	&"city_shields": 6.0, &"ciws_turret": 6.0, &"chain_arcs": 5.0, &"proximity_fuzes": 4.0,
+	&"cryo_shells": 4.0, &"emp_hardening": 3.0, &"overwatch_radar": 3.0, &"rebuild_city": 2.0,
+}
+## EXPERT (Ace) values what the S3.6 gauntlet showed wins runs: defence that costs no ammo
+## (CIWS, arcs, shields) next to ammo and blast size.
+const BOT_CARD_VALUES_EXPERT: Dictionary = {
+	&"ciws_turret": 10.0, &"deep_magazines": 9.0, &"chain_arcs": 8.0, &"wide_warheads": 8.0,
+	&"city_shields": 7.0, &"cluster_flak": 7.0, &"emp_hardening": 6.0, &"plasma_afterburn": 6.0,
+	&"overwatch_radar": 5.0, &"overclock": 5.0, &"rapid_loaders": 5.0, &"cryo_shells": 4.0,
+	&"proximity_fuzes": 4.0, &"rail_overcharge": 4.0, &"hot_propellant": 3.0, &"rebuild_city": 2.0,
+}
+## Rebuild City gains this much value per destroyed city.
+const BOT_REBUILD_VALUE_PER_CITY := 3.0
+## EXPERT: each stack already owned lowers a card's value by this share (diminishing returns).
+const BOT_STACK_DISCOUNT := 0.15
+## EXPERT: rerolls when the best card on offer is worth less than this.
+const BOT_REROLL_BELOW := 6.0
 
 
 static func bot_skill(id: StringName) -> BotSkillDef:
@@ -263,12 +304,14 @@ static func bot_skill(id: StringName) -> BotSkillDef:
 			d.priority = BotSkillDef.Priority.NEAREST
 			d.battery_choice = BotSkillDef.BatteryChoice.AUTO
 			d.tracks_hidden = false
+			d.draft_style = BotSkillDef.DraftStyle.FIRST
 		&"ace":
 			d.reaction = 0.12
 			d.aim_sigma = 4.0
 			d.lead_factor = 1.0
 			d.priority = BotSkillDef.Priority.TIME_TO_IMPACT
 			d.battery_choice = BotSkillDef.BatteryChoice.SPECIALIST
+			d.draft_style = BotSkillDef.DraftStyle.EXPERT
 		_:
 			d.id = &"veteran"
 			d.reaction = 0.25
@@ -276,6 +319,7 @@ static func bot_skill(id: StringName) -> BotSkillDef:
 			d.lead_factor = 1.0
 			d.priority = BotSkillDef.Priority.TIME_TO_IMPACT
 			d.battery_choice = BotSkillDef.BatteryChoice.SENSIBLE
+			d.draft_style = BotSkillDef.DraftStyle.STATS
 	return d
 
 
@@ -316,3 +360,76 @@ static func _weapon(id: StringName, display_name: String, kind: WeaponDef.Kind, 
 	w.warheads = warheads
 	w.kill_score_mult = score_mult
 	return w
+
+
+static func upgrades() -> Array[UpgradeDef]:
+	var C := UpgradeDef.Rarity.COMMON
+	var U := UpgradeDef.Rarity.UNCOMMON
+	var R := UpgradeDef.Rarity.RARE
+	var out: Array[UpgradeDef] = []
+	out.append(_upgrade(&"wide_warheads", "WIDER WARHEADS", C, 3, ["flak", "plasma", "rail"],
+		"Blast radius x{blast_mult} for every battery.", {"blast_mult": 1.25}))
+	out.append(_upgrade(&"rapid_loaders", "RAPID LOADERS", C, 3, ["economy"],
+		"Cooldowns x{cooldown_mult}.", {"cooldown_mult": 0.8}))
+	out.append(_upgrade(&"deep_magazines", "DEEP MAGAZINES", C, 3, ["economy"],
+		"+{ammo_add} ammo per battery per wave (Twin-Rail +{rail_ammo_add} salvos).",
+		{"ammo_add": 3, "rail_ammo_add": 2}))
+	out.append(_upgrade(&"hot_propellant", "HOT PROPELLANT", C, 3, ["control"],
+		"Interceptor speed x{speed_mult}.", {"speed_mult": 1.25}))
+	out.append(_upgrade(&"rebuild_city", "REBUILD CITY", C, 0, ["defense"],
+		"Restore {rebuild_cities} destroyed city now.", {"rebuild_cities": 1}))
+	out.append(_upgrade(&"city_shields", "CITY ENERGY SHIELDS", U, 2, ["defense"],
+		"Every living city gets a shield that absorbs {shield_hits_add} hit. Recharges each wave.",
+		{"shield_hits_add": 1}))
+	out.append(_upgrade(&"chain_arcs", "CHAIN-LIGHTNING ARCS", U, 3, ["control"],
+		"Each kill arcs to {arcs_add} nearest unhit enemy within {arc_range} px for {arc_damage} damage. Arcs chain once.",
+		{"arcs_add": 1, "arc_range": 140.0, "arc_damage": 1, "arc_generations": 2}))
+	out.append(_upgrade(&"ciws_turret", "AUTO-CIWS POINT DEFENSE", U, 2, ["defense"],
+		"A ridge turret shoots threats below y {ciws_floor_y} within {ciws_range} px: 1 shot / {ciws_interval} s.",
+		{"turrets_add": 1, "ciws_floor_y": 840.0, "ciws_range": 260.0, "ciws_interval": 0.6, "ciws_damage": 1}))
+	out.append(_upgrade(&"proximity_fuzes", "PROXIMITY FUZES", U, 1, ["control"],
+		"Interceptors detonate early when an enemy passes within {fuze_radius} px.", {"fuze_radius": 28.0}))
+	out.append(_upgrade(&"plasma_afterburn", "PLASMA AFTERBURN", U, 2, ["plasma"],
+		"Plasma cloud lasts +{plasma_hold_add} s and grows x{plasma_radius_mult}.",
+		{"plasma_hold_add": 0.7, "plasma_radius_mult": 1.2}))
+	out.append(_upgrade(&"rail_overcharge", "TWIN-RAIL OVERCHARGE", U, 1, ["rail"],
+		"Twin-Rail fires {rail_warheads} converging warheads. Rail kills x{rail_score_mult}.",
+		{"rail_warheads": 3, "rail_score_mult": 2.0}))
+	out.append(_upgrade(&"cluster_flak", "CLUSTER FLAK", R, 1, ["flak"],
+		"Flak blasts throw {cluster_bomblets} bomblets ({cluster_pct}% radius) in a {cluster_ring} px ring.",
+		{"cluster_bomblets": 3, "cluster_radius_frac": 0.4, "cluster_pct": 40, "cluster_ring": 50.0,
+			"cluster_delay": 0.15}))
+	out.append(_upgrade(&"overwatch_radar", "OVERWATCH RADAR", R, 1, ["control"],
+		"Stealth Gliders always visible. Every threat shows its predicted path.", {"radar": true}))
+	out.append(_upgrade(&"emp_hardening", "EMP HARDENING", R, 1, ["defense"],
+		"Batteries ignore EMP. Destroyed drones burst (radius {drone_burst_radius}, {drone_burst_damage} damage).",
+		{"emp_immune": true, "drone_burst_radius": 90.0, "drone_burst_damage": 1}))
+	out.append(_upgrade(&"cryo_shells", "CRYO SHELLS", R, 1, ["control"],
+		"Enemies within {cryo_radius_mult}x blast radius are slowed {cryo_pct}% for {cryo_seconds} s.",
+		{"cryo_radius_mult": 1.5, "cryo_slow": 0.4, "cryo_pct": 40, "cryo_seconds": 2.0}))
+	var oc := _upgrade(&"overclock", "OVERCLOCK", R, 1, ["economy"],
+		"Blast radius x{blast_mult}, interceptor speed x{speed_mult}, but ammo x{ammo_mult}.",
+		{"blast_mult": 1.4, "speed_mult": 1.4, "ammo_mult": 0.75})
+	oc.trade_off = true
+	out.append(oc)
+	return out
+
+
+static func upgrade(id: StringName) -> UpgradeDef:
+	for u: UpgradeDef in upgrades():
+		if u.id == id:
+			return u
+	return null
+
+
+static func _upgrade(id: StringName, display_name: String, rarity: UpgradeDef.Rarity, max_stacks: int,
+		tags: Array[String], text: String, params: Dictionary) -> UpgradeDef:
+	var u := UpgradeDef.new()
+	u.id = id
+	u.display_name = display_name
+	u.rarity = rarity
+	u.max_stacks = max_stacks
+	u.tags = PackedStringArray(tags)
+	u.text = text
+	u.params = params
+	return u

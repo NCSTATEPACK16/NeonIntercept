@@ -25,6 +25,14 @@ const BOSS_BREAK_LIFE := 0.7
 const FINALE_LIFE := 1.6
 const BEAM_LIFE := 0.5
 const BAY_FLASH_LIFE := 0.4
+const CRYO_PULSE_LIFE := 0.5
+const CRYO_PULSE_SIZE := 150.0
+const ARC_LIFE := 0.35
+const ARC_SEGMENTS := 7
+const ARC_JITTER := 9.0
+const TRACER_LIFE := 0.12
+const SHIELD_FLASH_LIFE := 0.6
+const REBUILD_FLASH_LIFE := 1.2
 const COMBO_NAMES: Array[String] = ["", "", "DOUBLE", "TRIPLE"]
 
 
@@ -43,9 +51,11 @@ class Pulse:
 	var from: Vector2 = Vector2.ZERO
 
 
-enum PulseKind { KILL, MUZZLE, DRY, CITY, SPLIT, HIT, TEXT, RING, BEAM }
+enum PulseKind { KILL, MUZZLE, DRY, CITY, SPLIT, HIT, TEXT, RING, BEAM, ARC }
 
 var _pulses: Array[Pulse] = []
+## Multiplies how fast pulses age (visual QA freezes them at 0 to capture short-lived tracers).
+var age_scale: float = 1.0
 
 
 func _ready() -> void:
@@ -100,6 +110,22 @@ func on_events(events: Array[SimEvent]) -> void:
 				_add(e.pos, PulseKind.RING, FINALE_LIFE, Palette.BLAST_CORE_A, 420.0, 0.0)
 			SimEvent.Type.CITY_DESTROYED:
 				_add(e.pos, PulseKind.CITY, CITY_FLASH_LIFE, Palette.HUD_WARN, 90.0, 0.0)
+			SimEvent.Type.CRYO:
+				_add(e.pos, PulseKind.RING, CRYO_PULSE_LIFE, Palette.CRYO, CRYO_PULSE_SIZE, 0.0)
+			SimEvent.Type.ARC:
+				_add(e.pos, PulseKind.ARC, ARC_LIFE, Palette.ARC, 2.0, float(e.enemy_id))
+				_pulses[_pulses.size() - 1].from = e.from_pos
+			SimEvent.Type.CIWS_SHOT:
+				_add(e.pos, PulseKind.BEAM, TRACER_LIFE, Palette.TRACER, 3.0, 0.0)
+				_pulses[_pulses.size() - 1].from = e.from_pos
+			SimEvent.Type.SHIELD_ABSORB:
+				_add(e.pos + Vector2(0.0, -40.0), PulseKind.RING, SHIELD_FLASH_LIFE, Palette.SHIELD, 90.0, 0.0)
+			SimEvent.Type.EMP_BLOCKED:
+				_add(e.pos, PulseKind.RING, SHIELD_FLASH_LIFE, Palette.SHIELD, 50.0, 0.0)
+			SimEvent.Type.FUZED:
+				_add(e.pos, PulseKind.SPLIT, SPLIT_FLASH_LIFE * 0.5, Palette.BLAST_CORE_B, 18.0, 0.0)
+			SimEvent.Type.CITY_REBUILT:
+				_add(e.pos + Vector2(0.0, -30.0), PulseKind.RING, REBUILD_FLASH_LIFE, Palette.CITY_LINE, 110.0, 0.0)
 
 
 ## The colour family of an enemy kind (hit sparks and flashes).
@@ -169,7 +195,7 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	var i := 0
 	while i < _pulses.size():
-		_pulses[i].age += delta
+		_pulses[i].age += delta * age_scale
 		if _pulses[i].age >= _pulses[i].life:
 			_pulses.remove_at(i)
 		else:
@@ -204,10 +230,14 @@ func _draw_explosion(s: BattleSim, x: SimExplosion) -> void:
 		Neon.circle(self, x.pos, r, Color(Palette.ENEMY_ICBM, fade), 0.8)
 		return
 	var kind := s.batteries[x.owner_battery].def.kind if x.owner_battery >= 0 else WeaponDef.Kind.FLAK
-	if kind == WeaponDef.Kind.PLASMA:
+	if kind == WeaponDef.Kind.PLASMA and not x.drone_burst:
 		_draw_plasma(x, r, t, fade)
 		return
-	var ring := Palette.battery_color(kind)
+	var ring := Palette.ENEMY_EMP if x.drone_burst else Palette.battery_color(kind)
+	if x.bomblet:
+		# Cluster Flak: a thin tether back to the parent blast's centre, and its ring.
+		draw_line(x.parent_pos, x.pos, Color(ring, 0.35 * fade), 1.0, true)
+		Neon.circle(self, x.parent_pos, x.parent_pos.distance_to(x.pos), Color(ring, 0.18 * fade), 0.4, 40)
 	if t < BattleSim.DT * 2.0:
 		draw_circle(x.pos, r * 1.6, Color(Palette.BLAST_CORE_A, 0.5))
 	draw_circle(x.pos, r, Color(Palette.blast_core(u), 0.22 * fade))
@@ -260,6 +290,8 @@ func _draw_pulse(p: Pulse) -> void:
 			draw_line(p.from, p.pos, Color(p.color, 0.35 * (1.0 - k)), w * 2.2, true)
 			draw_line(p.from, p.pos, Color(Palette.BLAST_CORE_A, 1.0 - k), maxf(1.0, w * 0.5), true)
 			draw_circle(p.pos, 40.0 * (0.5 + k), Color(p.color, 0.3 * (1.0 - k)))
+		PulseKind.ARC:
+			_draw_arc(p, k)
 		PulseKind.RING:
 			draw_circle(p.pos, p.size * k, Color(p.color, 0.12 * (1.0 - k)))
 			Neon.circle(self, p.pos, maxf(1.0, p.size * k), Color(p.color, 1.0 - k), 0.8, 48)
@@ -275,3 +307,18 @@ func _draw_pulse(p: Pulse) -> void:
 		PulseKind.CITY:
 			draw_circle(p.pos, p.size * (0.4 + k), Color(p.color, 0.35 * (1.0 - k)))
 			Neon.circle(self, p.pos, p.size * (0.4 + 1.2 * k), Color(Palette.BLAST_CORE_C, 1.0 - k))
+
+
+## Chain-lightning: a jagged bolt (seeded per target so it doesn't flicker) with a bright core.
+func _draw_arc(p: Pulse, k: float) -> void:
+	var pts := PackedVector2Array([p.from])
+	var dir := p.pos - p.from
+	var side := dir.orthogonal().normalized()
+	for i: int in range(1, ARC_SEGMENTS):
+		var f := float(i) / float(ARC_SEGMENTS)
+		var wobble := sin(p.spin * 12.9898 + float(i) * 78.233) * ARC_JITTER
+		pts.append(p.from + dir * f + side * wobble)
+	pts.append(p.pos)
+	var alpha := 1.0 - k
+	draw_polyline(pts, Color(p.color, 0.35 * alpha), 6.0, true)
+	draw_polyline(pts, Color(Palette.BLAST_CORE_A, alpha), 1.6, true)

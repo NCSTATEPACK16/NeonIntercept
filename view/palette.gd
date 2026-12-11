@@ -35,6 +35,12 @@ const RARITY_COMMON := Color("9FB3C8")
 const RARITY_UNCOMMON := Color("3DF5FF")
 const RARITY_RARE := Color("FFB020")
 const RARITY_TRADEOFF := Color("FF3B5C")
+## Upgrade visuals (S3): cryo frost, city shield dome, chain arcs, CIWS tracer, radar paths.
+const CRYO := Color("B8F4FF")
+const SHIELD := Color("4DA6FF")
+const ARC := Color("D9D2FF")
+const TRACER := Color("FFE08A")
+const RADAR := Color("7CFFB2")
 
 
 static func battery_color(kind: WeaponDef.Kind) -> Color:

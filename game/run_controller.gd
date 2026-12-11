@@ -2,11 +2,17 @@ class_name RunController
 extends Node
 ## Owns the BattleSim for one run: fixed-step accumulator, time scale, pause, and the run state
 ## machine (DESIGN §7): TITLE (stub) → WAVE_INTRO → PLAYING (combat) → WAVE_CLEAR → TALLY →
-## DRAFT (placeholder until S3: auto-continues) → WAVE_INTRO … ; wave 15 clears into VICTORY; all
+## DRAFT (waits for pick() / reroll(), DESIGN §9) → WAVE_INTRO … ; wave 15 clears into VICTORY; all
 ## cities lost → GAME_OVER. Turns taps into sim commands and forwards drained sim events.
 
 signal state_changed(new_state: State)
 signal sim_events(events: Array[SimEvent])
+## A draft opened or was rerolled: the cards on the table.
+signal draft_changed(offer: Array[UpgradeDef])
+## The player took card `index` (already applied to the sim's Modifiers).
+signal upgrade_picked(def: UpgradeDef, index: int)
+## The run ended (GAME_OVER or VICTORY): Main records it.
+signal run_finished(victory: bool)
 
 enum State { TITLE, WAVE_INTRO, PLAYING, WAVE_CLEAR, TALLY, DRAFT, GAME_OVER, VICTORY }
 
@@ -17,6 +23,7 @@ const RESTART_SEED_STRIDE := 7919
 var sim: BattleSim
 var selector: BatterySelector = BatterySelector.new()
 var state: State = State.TITLE
+var mode: RunModes.Mode = RunModes.Mode.RUN
 var paused: bool = false
 var time_scale: float = 1.0
 ## Tests turn this off and call advance_ticks() themselves.
@@ -36,7 +43,9 @@ var _fired: int = 0
 ## Starts a run. With a scripted `first_plan` (tests) the first wave starts at once and later waves
 ## are empty; otherwise every wave is planned by the WaveDirector and opens with WAVE_INTRO.
 ## `first_wave` > 1 starts mid-run (tests, QA).
-func start_run(seed_value: int, first_plan: Array[SimSpawn] = [], first_wave: int = 1) -> void:
+func start_run(seed_value: int, first_plan: Array[SimSpawn] = [], first_wave: int = 1,
+		run_mode: RunModes.Mode = RunModes.Mode.RUN) -> void:
+	mode = run_mode
 	sim = BattleSim.new(seed_value)
 	selector.set_auto()
 	paused = false
@@ -53,9 +62,12 @@ func start_run(seed_value: int, first_plan: Array[SimSpawn] = [], first_wave: in
 	_sync_shots()
 
 
+## Retry in the same mode: a new seed, except the Daily Strike, which replays the day's seed.
 func restart() -> void:
 	var next_seed := (sim.run_seed + RESTART_SEED_STRIDE) if sim != null else RESTART_SEED_STRIDE
-	start_run(next_seed)
+	if mode == RunModes.Mode.DAILY and sim != null:
+		next_seed = sim.run_seed
+	start_run(next_seed, [] as Array[SimSpawn], 1, mode)
 
 
 func shots_fired() -> int:
@@ -136,14 +148,44 @@ func _advance_flow() -> void:
 				_set_state(State.TALLY)
 		State.TALLY:
 			if state_ticks >= _ticks(Catalog.TALLY_SECONDS):
-				if wave_number >= Catalog.RUN_WAVES:
+				if RunModes.has_last_wave(mode) and wave_number >= Catalog.RUN_WAVES:
 					_set_state(State.VICTORY)
 				else:
-					_set_state(State.DRAFT)
-		State.DRAFT:
-			if state_ticks >= _ticks(Catalog.DRAFT_PLACEHOLDER_SECONDS):
-				wave_number += 1
-				_set_state(State.WAVE_INTRO)
+					_open_draft()
+
+
+func _open_draft() -> void:
+	var offer := sim.open_draft()
+	if offer.is_empty():
+		_next_wave()
+		return
+	_set_state(State.DRAFT)
+	draft_changed.emit(offer)
+
+
+## Takes card `index` of the current draft (DRAFT only). Returns false when refused.
+func pick(index: int) -> bool:
+	if state != State.DRAFT or paused:
+		return false
+	var def := sim.pick_draft(index)
+	if def == null:
+		return false
+	upgrade_picked.emit(def, index)
+	_next_wave()
+	return true
+
+
+## Uses the run's one reroll (DRAFT only). Returns false when refused.
+func reroll() -> bool:
+	if state != State.DRAFT or paused or not sim.draft.can_reroll():
+		return false
+	draft_changed.emit(sim.reroll_draft())
+	return true
+
+
+func _next_wave() -> void:
+	wave_number += 1
+	_set_state(State.WAVE_INTRO)
 
 
 static func _ticks(seconds: float) -> int:
@@ -178,6 +220,8 @@ func _set_state(new_state: State) -> void:
 	state_ticks = 0
 	WebHooks.set_state(hook_state(new_state))
 	state_changed.emit(new_state)
+	if new_state == State.GAME_OVER or new_state == State.VICTORY:
+		run_finished.emit(new_state == State.VICTORY)
 
 
 func _sync_shots() -> void:

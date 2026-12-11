@@ -18,6 +18,15 @@ var harmful: bool = true
 var age_ticks: int = 0
 var radius_now: float = 0.0
 var hit_set: Dictionary = {}
+## Sim tick at which a scheduled explosion goes off (Cluster Flak bomblets).
+var due_tick: int = 0
+## Cluster Flak bomblet, thrown from the blast at parent_pos (the view draws the link).
+var bomblet: bool = false
+var parent_pos: Vector2 = Vector2.ZERO
+## Chain-Lightning: 0 for a blast, n for an arc of the n-th jump.
+var arc_generation: int = 0
+## EMP Hardening: the burst of a destroyed drone (the view tints it).
+var drone_burst: bool = false
 
 
 func age_seconds(dt: float) -> float:

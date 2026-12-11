@@ -15,6 +15,13 @@ const LAYER_SCRIPTS: Array[String] = [
 	"res://view/entity_layer.gd", "res://view/fx_layer.gd", "res://view/reticle_layer.gd",
 ]
 const HUD_LABELS: Array[String] = ["Score", "Wave", "Banner", "Hint"]
+## Run screens on the HUD layer, back to front: [node name, script].
+const SCREENS: Array[Array] = [
+	["UpgradeStrip", "res://ui/upgrade_strip.gd"],
+	["TallyPanel", "res://ui/tally_panel.gd"],
+	["DraftScreen", "res://ui/draft_screen.gd"],
+	["ModePanel", "res://ui/mode_panel.gd"],
+]
 
 var _ok: bool = true
 
@@ -64,6 +71,14 @@ func _build_main() -> void:
 		label.name = label_name
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hud.add_child(label)
+	for screen: Array in SCREENS:
+		var c := Control.new()
+		c.name = str(screen[0])
+		c.set_script(load(str(screen[1])))
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if c.name != "UpgradeStrip":
+			c.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_add_unique(hud_layer, c)
 	_save_scene(root, "res://scenes/Main.tscn")
 
 

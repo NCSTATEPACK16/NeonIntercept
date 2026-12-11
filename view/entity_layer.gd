@@ -32,6 +32,11 @@ const IRIS_BLADES := 6
 const RIM_LIGHTS := 10
 const SHIELD_GAP := 12.0
 const POD_SIDES := 6
+const RADAR_DOTS := 24
+const RADAR_STEP_TICKS := 12
+const FROST_GAP := 7.0
+const FROST_SPOKE := 5.0
+const FROST_FADE_TICKS := 30.0
 
 
 func _ready() -> void:
@@ -42,6 +47,10 @@ func _draw() -> void:
 	var s := sim()
 	if s == null:
 		return
+	if s.mods.radar:
+		for e: SimEnemy in s.enemies:
+			if not e.def.is_boss():
+				_draw_predicted_path(e)
 	for e: SimEnemy in s.enemies:
 		draw_enemy(e)
 	for it: SimInterceptor in s.interceptors:
@@ -70,6 +79,34 @@ func draw_enemy(e: SimEnemy) -> void:
 		_:
 			_draw_smoke(e, Palette.ENEMY_ICBM, 1.0)
 			_draw_arrowhead(e.pos, _dir(e), Palette.ENEMY_ICBM, 1.0)
+	if e.is_slowed():
+		_draw_frost(e)
+
+
+## Overwatch Radar: a faint dotted line along where the enemy will fly if nothing hits it.
+func _draw_predicted_path(e: SimEnemy) -> void:
+	var color := Color(Palette.RADAR, 0.35)
+	var prev := e.pos
+	for i: int in range(1, RADAR_DOTS + 1):
+		var at := e.predict(i * RADAR_STEP_TICKS, BattleSim.DT)
+		if at.distance_to(prev) < 0.5:
+			break
+		draw_circle(at, 1.4, color)
+		prev = at
+
+
+## Cryo Shells: an icy hexagonal rime with six crystal spokes around a slowed enemy.
+func _draw_frost(e: SimEnemy) -> void:
+	var r := e.radius + FROST_GAP
+	var fade := clampf(float(e.slow_ticks) / FROST_FADE_TICKS, 0.25, 1.0)
+	var hex := PackedVector2Array()
+	for k: int in 7:
+		hex.append(e.pos + Vector2.from_angle(TAU * float(k) / 6.0 + PI / 6.0) * r)
+	draw_circle(e.pos, r, Color(Palette.CRYO, 0.16 * fade))
+	draw_polyline(hex, Color(Palette.CRYO, 0.85 * fade), 1.5, true)
+	for k: int in 6:
+		var dir := Vector2.from_angle(TAU * float(k) / 6.0)
+		draw_line(e.pos + dir * r, e.pos + dir * (r + FROST_SPOKE), Color(Palette.CRYO, 0.7 * fade), 1.2, true)
 
 
 func _dir(e: SimEnemy) -> Vector2:

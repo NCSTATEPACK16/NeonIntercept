@@ -228,8 +228,8 @@ func test_boss_slots() -> void:
 	expect_eq(WaveDirector.build(1, 10).boss.kind, EnemyDef.Kind.MOTHERSHIP, "W10 Swarm Mothership")
 	expect_eq(WaveDirector.build(1, 15).boss.kind, EnemyDef.Kind.CARRIER, "W15 Orbital Carrier")
 	expect_eq(WaveDirector.build(1, 20).boss.kind, EnemyDef.Kind.LANCER, "endless repeats: W20 Lancer")
-	expect_eq(WaveDirector.build(1, 5).escort_budget, 16, "W5 escorts 60% of 28")
-	expect_eq(WaveDirector.build(1, 10).escort_budget, 28, "W10 escorts 60% of 48")
+	expect_eq(WaveDirector.build(1, 5).escort_budget, 38, "W5 escorts 60% of 64")
+	expect_eq(WaveDirector.build(1, 10).escort_budget, 68, "W10 escorts 60% of 114")
 
 
 func _clears_only_after_boss(wave: int) -> void:

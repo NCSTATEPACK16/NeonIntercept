@@ -85,7 +85,7 @@ A neon-vector arcade missile-defense game for iPad, iPhone and the browser, in t
 
 ## 6. Enemies
 
-Speeds are for wave 1 and scale `×(1 + 0.06·(wave−1))`, capped ×1.8 (endless).
+Table speeds are base values. In a run they scale `×(2.6 + 0.10·(wave−1))` (W1 ×2.6, W15 ×4.0), capped ×6.0 (endless). S3.6 balance, D029: the S2 values (×(1 + 0.06·(wave−1)), cap ×1.8) left every bot winning every run once drafts existed.
 
 | Enemy | Unlock | HP | Radius | Speed | Path | Targets | Points | Read |
 |---|---|---|---|---|---|---|---|---|
@@ -104,16 +104,16 @@ Speeds are for wave 1 and scale `×(1 + 0.06·(wave−1))`, capped ×1.8 (endles
 
 ## 7. Waves & run structure
 
-- **Run = 15 waves** (D020). Flow per wave: `WAVE_INTRO (1.5 s) → COMBAT → WAVE_CLEAR → TALLY → DRAFT` (waves 1–14) → next wave. Wave 15 ends in **VICTORY**. Timings: WAVE_CLEAR banner 1.0 s, TALLY 2.0 s (until S3 the DRAFT is a 0.5 s "REARMING" placeholder). Shots are refused during TALLY and DRAFT. The wave (and the battery reload) starts when COMBAT starts.
+- **Run = 15 waves** (D020). Flow per wave: `WAVE_INTRO (1.5 s) → COMBAT → WAVE_CLEAR → TALLY → DRAFT` (waves 1–14) → next wave. Wave 15 ends in **VICTORY**. Timings: WAVE_CLEAR banner 1.0 s, TALLY 2.0 s (the tally lines count up in turn, 0.35 s each, 0.3 s apart). DRAFT waits for the player's pick (S3.4). Shots are refused during TALLY and DRAFT. The wave (and the battery reload) starts when COMBAT starts.
 - **Boss slots:** W5 Siege Lancer, W10 Swarm Mothership, W15 Orbital Carrier. On a boss wave the escorts use **60 %** of `B(w)`, and the wave is clear only after the boss dies.
 - **Game over** when all 6 cities are destroyed (batteries alone don't keep you alive).
-- **Threat budget** `B(w) = 8 + 4w` (W1 = 12 … W15 = 68; boss waves use 60 % of it for escorts). Costs: ICBM 1, MIRV 3, EMP 2, Stealth 2, Bunker 3. At least 50 % of the budget is ICBMs in waves 2–4.
+- **Threat budget** `B(w) = 14 + 10w` (W1 = 24 … W15 = 164; boss waves use 60 % of it for escorts; S3.6 balance, D030, was `8 + 4w`). Costs: ICBM 1, MIRV 3, EMP 2, Stealth 2, Bunker 3. At least 50 % of the budget is ICBMs in waves 2–4.
 - **Pacing:** salvos of 2–5 spawns. The gap between salvos goes `3.0 s → 1.4 s` linearly from W1 to W15. The last 20 % of the budget lands as one "final push" salvo. A short lull (≥2 s) precedes it.
 - **Mix (S2.1 starting values):** the director first buys an ICBM floor (50 % of the escort budget in waves 1–4, 30 % from wave 5), then spends the rest by weighted picks among affordable unlocked enemies: ICBM 4.0, MIRV 1.6, EMP 1.4, Stealth 1.4, Bunker 1.2. The spawn order is shuffled. Salvo spawns are 0.35 s apart; the final push's are 0.25 s apart, after a lull of the salvo gap + 2.0 s. The first salvo starts 0.5 s into the wave. Bunker Buster wobble period: 2.4 s.
 - A wave is clear when everything has spawned and no enemies or interceptors remain.
 - **WaveDirector** turns `(run_seed, wave, modifiers)` into a `WaveDef` (spawn list with tick, type, x, target). It's fully deterministic: the same seed gives the same list.
 - **Endless** (unlocked by the first victory): waves 16+ continue `B(w)` and speed scaling. Bosses repeat on the same 15-wave pattern (wave mod 15 = 5 → Lancer, 10 → Mothership, 0 → Carrier) with boss HP ×(1 + 0.5·cycle), where cycle = ⌊(wave−1)/15⌋. Score is the only goal.
-- **Daily Strike:** seed = `hash("NEON-" + YYYY-MM-DD UTC)`. Waves *and* draft offers are seeded, so everyone faces the same run. The first completed attempt of the day is "official" and recorded. Later attempts are practice.
+- **Daily Strike:** seed = `hash("NEON-" + YYYY-MM-DD UTC) & 0x7FFFFFFF` (kept positive; a retry replays the same seed as practice). Waves *and* draft offers are seeded, so everyone faces the same run. The first completed attempt of the day is "official" and recorded. Later attempts are practice.
 
 ## 8. Scoring & combos
 
@@ -128,6 +128,8 @@ Speeds are for wave 1 and scale `×(1 + 0.06·(wave−1))`, capped ×1.8 (endles
 **Rules.** After the tally on waves 1–14, offer **3 distinct cards**. Rarity roll per slot: Common 60 / Uncommon 30 / Rare 10. **Pity:** if the last 3 drafts showed no Rare, slot 3 is Rare. Maxed upgrades are excluded. **Rebuild City** only appears when a city is down; it takes slot 1 with 50 % chance when ≥ 2 cities are down. **1 reroll per run.** In Daily Strike the offers come from the daily seed.
 
 **Implementation.** `UpgradeDef` (id, name, rarity, max_stacks, tags, text template, params) feeds a single `Modifiers` aggregate that the sim reads. Gameplay code never checks upgrade ids directly.
+
+**Draft & aggregate details (S3.1).** Stacking: `×` effects multiply per stack, `+` effects add, everything else is a setting. Effective ammo = round((base + bonus) × ammo multiplier), at least 1 (Overclock Flak: 14 → 11). If the rolled rarity has nothing left to offer, the slot falls back Common → Uncommon → Rare (wrapping). The pity counter counts drafts, not rerolls; a reroll re-deals with the pity state the draft opened with. Rebuild City restores the lowest-index destroyed city. The draft draws from its own RNG (run seed + salt), so battles never shift the offers. Overcharge's third warhead flies the straight middle line with the same flight time. Cluster Flak bomblets sit at 120° steps starting straight up, use the Flak lifecycle, and come only from Flak interceptor blasts. Cryo Shells trigger on every interceptor detonation, measure centre distance ≤ 1.5 × that blast's radius, slow movement only (not timers), skip bosses, and a new hit restarts the 2 s. Defensive systems (S3.3): a shield charge also absorbs the Lancer beam, and an absorbed hit doesn't break PERFECT; shields recharge to the stack count on every living city at wave start. CIWS turret 1 sits at x 620, turret 2 at x 820 (mount y 962); each shoots the nearest non-boss threat below y 840 within 260 px, the first shot as soon as one is in reach. An arc's "unhit" enemy is one no instance of the killing family has damaged this wave; arcs never target bosses and resolve at the end of the tick. Proximity Fuzes also trip on unbroken boss parts. The EMP-hardened drone burst (grow 0.18 · hold 0.10 · fade 0.30 s) joins the killer's family.
 
 | id | Name | Rarity | Max | Effect (per stack) |
 |---|---|---|---|---|
@@ -257,7 +259,7 @@ Reduce motion (shake ×0.25, no zoom punch, slow-mo keeps time scaling but no ca
 }
 ```
 
-Atomic write (tmp + rename). Keep the last good copy as `neon_save.bak.json`. A corrupt file loads the backup, otherwise defaults (never crash). `version` migration hook. History capped at 20. On web, `user://` persists via IndexedDB; check `OS.is_userfs_persistent()` and show a non-blocking note if false.
+Atomic write (tmp + rename). Keep the last good copy as `neon_save.bak.json`. A v0 save (pre-release: a flat `{high_score, best_wave, runs, victories}`) migrates to v1; a file from a newer version is not trusted (backup, then defaults). Bad types fall back to the defaults key by key. A corrupt file loads the backup, otherwise defaults (never crash). `version` migration hook. History capped at 20. On web, `user://` persists via IndexedDB; check `OS.is_userfs_persistent()` and show a non-blocking note if false.
 
 ## 16. Performance budgets
 
@@ -279,6 +281,8 @@ Atomic write (tmp + rename). Keep the last good copy as `neon_save.bak.json`. A 
 | Ace | 0.12 s | 4 px | Lead prediction, battery specialisation, good drafts | Win rate **60–85 %** |
 
 **Battery choice (S2.7):** AUTO = the sim's rule. *Sensible* (Veteran) = AUTO, but Plasma when ≥ 2 other enemies sit inside its cloud, and Twin-Rail instead of Flak for armour. *Specialist* (Ace) = Plasma for bosses and for a target with ≥ 1 other enemy in the cloud, Twin-Rail for armour and Stealth, Flak otherwise. Any choice falls back to AUTO when the wanted battery isn't ready. The Novice ignores Stealth Gliders while they're hidden. Every bot fires at a boss only if it is damageable from the blast's first contact through the end of its growth. Telemetry: `docs/BALANCE.md`.
+
+**Drafting (S3.6, D031):** the Novice takes the left-most card (an uninformed pick) and never rerolls. The Veteran scores cards by their raw numbers (ammo and blast size first). The Ace scores them by what wins runs (ammo-free defence such as CIWS, arcs and shields next to ammo and blast size), discounts stacks it already owns by 15 % each and rerolls an offer whose best card scores under 6. Both scoring styles add 3 to Rebuild City per destroyed city. Values live in `Catalog.BOT_CARD_VALUES_*`.
 
 No single wave may cost the Veteran more than 3 cities on average (spike check), boss waves included. (Targets rescaled for the 15-wave run, D020.) Tune WaveDirector and enemy speeds first. Don't nerf upgrades to hit targets.
 

@@ -44,7 +44,9 @@ func test_split_at_the_split_line() -> void:
 		expect_eq(sim.enemies.size(), 3, "three children in play")
 		for c: SimEnemy in sim.enemies:
 			expect_eq(c.def.kind, EnemyDef.Kind.MIRV_CHILD, "child kind")
-			expect_near(c.pos.y, split_y, 2.0, "child starts on the split line")
+			# The parent may overshoot the line by up to one tick of travel before it splits.
+			var step := Catalog.mirv().speed * Catalog.enemy_speed_scale(9) * BattleSim.DT
+			expect_near(c.pos.y, split_y, maxf(2.0, step + 0.5), "child starts on the split line")
 			expect_near(c.speed, Catalog.mirv().speed * 1.25 * Catalog.enemy_speed_scale(9), 0.001, "child speed x1.25")
 
 

@@ -22,6 +22,11 @@ var alive: bool = true
 ## Per-kind extra from the spawn plan (see SimSpawn.aux).
 var aux: float = 0.0
 var age_ticks: int = 0
+## Cryo Shells: ticks of slow left, and the motion multiplier while slowed.
+var slow_ticks: int = 0
+var slow_mult: float = 1.0
+## Overwatch Radar: always shown (Stealth Gliders stay visible).
+var revealed: bool = false
 
 
 func _init(enemy_id: int, enemy_def: EnemyDef, start: Vector2, speed_scale: float) -> void:
@@ -79,6 +84,10 @@ func ticks_to_impact(dt: float) -> float:
 ## Where to aim relative to `pos` (bosses: the part to break next).
 func aim_offset() -> Vector2:
 	return Vector2.ZERO
+
+
+func is_slowed() -> bool:
+	return slow_ticks > 0
 
 
 ## True after it has taken damage but survived (Bunker Buster cracked plates).

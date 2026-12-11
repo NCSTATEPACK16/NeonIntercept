@@ -15,6 +15,13 @@ const RELOAD_RADIUS := 34.0
 const SILO_BASE_Y := 982.0
 const SILO_TOP_Y := 956.0
 
+## Rebuild City rise animation length, and the shield dome / CIWS turret shapes.
+const RISE_SECONDS := 1.2
+const DOME_RADIUS := 62.0
+const DOME_ROWS := 3
+const TURRET_BASE := 14.0
+const TURRET_BARREL := 18.0
+
 var _skylines: Array[CitySkyline] = []
 var _skyline_seeds: Array[int] = []
 
@@ -25,9 +32,60 @@ func _draw() -> void:
 		return
 	_ensure_skylines(s)
 	for c: SimCity in s.cities:
-		_draw_city(c, _skylines[c.index])
+		_draw_city(c, _skylines[c.index], _rise(s, c))
+		if c.alive and c.shield > 0:
+			_draw_dome(c)
 	for b: SimBattery in s.batteries:
 		_draw_silo(s, b)
+	for k: int in s.mods.turret_count():
+		_draw_turret(s, k)
+
+
+## 0 → 1 over RISE_SECONDS after a Rebuild City (1 = standing).
+func _rise(s: BattleSim, c: SimCity) -> float:
+	if c.rebuilt_tick < 0:
+		return 1.0
+	return clampf(float(s.tick - c.rebuilt_tick) * BattleSim.DT / RISE_SECONDS, 0.0, 1.0)
+
+
+## City Energy Shield: a hexagon-latticed dome over the skyline; brighter with 2 charges.
+func _draw_dome(c: SimCity) -> void:
+	var base := Vector2(c.x, Catalog.CITY_BASE_Y)
+	var strength := 0.55 if c.shield <= 1 else 0.9
+	var shimmer := 0.8 + 0.2 * sin(anim_time * 2.5 + float(c.index))
+	var color := Color(Palette.SHIELD, strength * shimmer)
+	var pts := PackedVector2Array()
+	for i: int in 25:
+		pts.append(base + Vector2.from_angle(PI + PI * float(i) / 24.0) * DOME_RADIUS)
+	draw_colored_polygon(pts, Color(Palette.SHIELD, 0.07 * strength))
+	Neon.polyline(self, pts, color, 0.6)
+	for row: int in range(1, DOME_ROWS + 1):
+		var r := DOME_RADIUS * float(row) / float(DOME_ROWS + 1)
+		var a0 := PI + 0.15 * float(row)
+		for k: int in 6:
+			var a := a0 + PI * float(k) / 6.0
+			if a > TAU:
+				break
+			draw_line(base + Vector2.from_angle(a) * r, base + Vector2.from_angle(a + PI / 12.0) * (r + 8.0),
+				Color(Palette.SHIELD, 0.35 * strength * shimmer), 1.0, true)
+
+
+## Auto-CIWS turret on its ridge mount, barrel tracking the nearest threat.
+func _draw_turret(s: BattleSim, k: int) -> void:
+	var at := BattleSim.turret_mount(k)
+	var aim := Vector2.UP
+	var best := s.mods.ciws_range * 1.5
+	for e: SimEnemy in s.enemies:
+		var d := e.pos.distance_to(at)
+		if d < best and not e.def.is_boss():
+			best = d
+			aim = (e.pos - at).normalized()
+	var body := PackedVector2Array([at + Vector2(-TURRET_BASE, 6.0), at + Vector2(-TURRET_BASE * 0.6, -6.0),
+		at + Vector2(TURRET_BASE * 0.6, -6.0), at + Vector2(TURRET_BASE, 6.0)])
+	draw_colored_polygon(body, Palette.TERRAIN_FILL)
+	Neon.polyline(self, body, Palette.TRACER, 0.6)
+	var pivot := at + Vector2(0.0, -6.0)
+	Neon.line(self, pivot, pivot + aim * TURRET_BARREL, Palette.TRACER, 0.6)
 
 
 func _ensure_skylines(s: BattleSim) -> void:
@@ -42,9 +100,16 @@ func _ensure_skylines(s: BattleSim) -> void:
 		_skylines.append(CitySkyline.build(c.skyline_seed, Catalog.CITY_HALF_WIDTH))
 
 
-func _draw_city(c: SimCity, sky: CitySkyline) -> void:
+func _draw_city(c: SimCity, sky: CitySkyline, rise: float = 1.0) -> void:
 	var base := Vector2(c.x, Catalog.CITY_BASE_Y)
 	var xf := Transform2D(0.0, base)
+	if c.alive and rise < 1.0:
+		# Rebuild City: the skyline grows up out of its rubble, scaffold-bright.
+		var grown := Transform2D(Vector2(1.0, 0.0), Vector2(0.0, maxf(rise, 0.02)), base)
+		draw_colored_polygon(xf * sky.rubble, Color(Palette.TERRAIN_FILL, 0.95))
+		draw_colored_polygon(grown * sky.outline, Color(Palette.TERRAIN_FILL, 0.95))
+		Neon.polyline(self, grown * sky.outline, Palette.CITY_LINE.lerp(Palette.BLAST_CORE_A, 1.0 - rise), 0.8)
+		return
 	if c.alive:
 		draw_colored_polygon(xf * sky.outline, Color(Palette.TERRAIN_FILL, 0.95))
 		Neon.polyline(self, xf * sky.outline, Palette.CITY_LINE, 0.8)

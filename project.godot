@@ -19,6 +19,10 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.012, 0.02, 0.051, 1)
 boot_splash/show_image=false
 
+[autoload]
+
+SaveStore="*res://platform/save_store.gd"
+
 [debug]
 
 gdscript/warnings/untyped_declaration=2
