@@ -1,6 +1,8 @@
 class_name Hud
 extends Control
 ## In-run HUD: score, wave and a centre banner (wave intro / clear / game over / paused).
+## Score, wave and banner are drawn in the VectorFont (S4.1); their Labels stay as hidden text
+## holders (tests and layout read them). The hint line keeps the default font.
 ## Per-silo ammo, reload and state are drawn under each silo by StructuresLayer.
 ## Anchored to the visible rect + safe area; nothing interactive in the top-left 120×80.
 
@@ -16,12 +18,17 @@ const STRIP_TOP := 84.0
 ## Score count-up: closes this share of the gap per second, and at least COUNT_MIN_RATE points/s.
 const COUNT_GAP_RATE := 6.0
 const COUNT_MIN_RATE := 400.0
+## VectorFont cap heights (px).
+const SCORE_HEIGHT := 40.0
+const WAVE_HEIGHT := 22.0
+const BANNER_HEIGHT := 64.0
 
 var run: RunController
 var safe_rect: Rect2 = Rect2(Vector2.ZERO, Catalog.FIELD_SIZE)
 ## The score as shown (counts up towards the sim's score).
 var shown_score: float = 0.0
 var _last_sim: BattleSim = null
+var banner_color: Color = Palette.CITY_LINE
 
 @onready var score_label: Label = $Score
 @onready var wave_label: Label = $Wave
@@ -35,6 +42,8 @@ func _ready() -> void:
 	_style(wave_label, 28, Palette.HUD_TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
 	_style(banner_label, 72, Palette.CITY_LINE, HORIZONTAL_ALIGNMENT_CENTER)
 	_style(hint_label, 26, Palette.HUD_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	for label: Label in [score_label, wave_label, banner_label]:
+		label.visible = false
 
 
 func _style(label: Label, size: int, color: Color, align: HorizontalAlignment) -> void:
@@ -77,7 +86,7 @@ func _process(delta: float) -> void:
 	wave_label.text = wave_text(run.mode, run.wave_number)
 	var banner := ""
 	var hint := ""
-	var banner_color := Palette.CITY_LINE
+	var tint := Palette.CITY_LINE
 	if run.paused:
 		banner = "PAUSED"
 		hint = "TAP TO RESUME"
@@ -88,26 +97,37 @@ func _process(delta: float) -> void:
 				var boss := Catalog.boss_for_wave(run.wave_number)
 				if boss != null:
 					hint = "WARNING  ·  %s" % boss.display_name
-					banner_color = Palette.HUD_WARN
+					tint = Palette.HUD_WARN
 				else:
 					hint = "DEFEND THE CITIES"
 			RunController.State.WAVE_CLEAR, RunController.State.TALLY:
 				# The count-up lines are drawn by TallyPanel.
 				banner = "PERFECT" if s.last_tally != null and s.last_tally.perfect else "WAVE CLEAR"
 				if s.last_tally != null and s.last_tally.perfect:
-					banner_color = Palette.RARITY_RARE
+					tint = Palette.RARITY_RARE
 			RunController.State.GAME_OVER:
 				banner = "GAME OVER"
-				banner_color = Palette.HUD_WARN
+				tint = Palette.HUD_WARN
 				hint = "SCORE %d  ·  TAP TO RETRY" % s.score
 			RunController.State.VICTORY:
 				banner = "VICTORY"
-				banner_color = Palette.RARITY_RARE
+				tint = Palette.RARITY_RARE
 				hint = "SCORE %d  ·  TAP TO PLAY AGAIN" % s.score
 	banner_label.text = banner
 	hint_label.text = hint
-	banner_label.add_theme_color_override("font_color", banner_color)
-	banner_label.add_theme_color_override("font_outline_color", Color(banner_color, 0.22))
+	banner_color = tint
+	queue_redraw()
+
+
+func _draw() -> void:
+	var score_rect := Rect2(score_label.position, score_label.size)
+	VectorFont.draw_centered(self, score_label.text, score_rect.get_center(), SCORE_HEIGHT, Palette.HUD_TEXT)
+	var wave_rect := Rect2(wave_label.position, wave_label.size)
+	VectorFont.draw_right(self, wave_label.text, Vector2(wave_rect.end.x, wave_rect.get_center().y - WAVE_HEIGHT * 0.5),
+		WAVE_HEIGHT, Palette.HUD_TEXT)
+	if not banner_label.text.is_empty():
+		var banner_rect := Rect2(banner_label.position, banner_label.size)
+		VectorFont.draw_centered(self, banner_label.text, banner_rect.get_center(), BANNER_HEIGHT, banner_color)
 
 
 ## "WAVE 3 / 15", "DAILY  WAVE 3 / 15" or "ENDLESS  WAVE 17".

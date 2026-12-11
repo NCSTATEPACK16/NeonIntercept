@@ -9,11 +9,23 @@ const MAIN_SCRIPT := "res://game/main.gd"
 const RUN_SCRIPT := "res://game/run_controller.gd"
 const HUD_SCRIPT := "res://ui/hud.gd"
 ## World render layers, back to front (DESIGN §11).
-const LAYERS: Array[String] = ["Backdrop", "Terrain", "Structures", "Entities", "Fx", "Reticle"]
+## AfterglowFade sits just below Fx and only draws into the afterglow buffer (S4.1).
+## FxEcho is a mirror of Fx drawn only into the afterglow buffer.
+const LAYERS: Array[String] = ["Backdrop", "Terrain", "Structures", "Entities", "AfterglowFade", "FxEcho", "Fx",
+	"Reticle"]
 const LAYER_SCRIPTS: Array[String] = [
 	"res://view/backdrop_layer.gd", "res://view/terrain_layer.gd", "res://view/structures_layer.gd",
-	"res://view/entity_layer.gd", "res://view/fx_layer.gd", "res://view/reticle_layer.gd",
+	"res://view/entity_layer.gd", "res://view/afterglow_fade.gd", "res://view/fx_layer.gd", "res://view/fx_layer.gd",
+	"res://view/reticle_layer.gd",
 ]
+const AFTERGLOW_SCRIPT := "res://view/afterglow.gd"
+## Canvas visibility bits (must match Afterglow.FX_BIT / FADE_BIT): a node renders in a viewport
+## only if it and all its parents share a bit with that viewport's cull mask.
+const VIS_DEFAULT := 1
+const VIS_FX := 1 << 1
+const VIS_FADE := 1 << 2
+## CanvasLayer order: world (0) < post (5) < HUD (10).
+const POST_LAYER := 5
 const HUD_LABELS: Array[String] = ["Score", "Wave", "Banner", "Hint"]
 ## Run screens on the HUD layer, back to front: [node name, script].
 const SCREENS: Array[Array] = [
@@ -21,6 +33,7 @@ const SCREENS: Array[Array] = [
 	["TallyPanel", "res://ui/tally_panel.gd"],
 	["DraftScreen", "res://ui/draft_screen.gd"],
 	["ModePanel", "res://ui/mode_panel.gd"],
+	["TitleLogo", "res://ui/title_logo.gd"],
 ]
 
 var _ok: bool = true
@@ -40,22 +53,36 @@ func _build_main() -> void:
 	var root := Node2D.new()
 	root.name = "Main"
 	root.set_script(load(MAIN_SCRIPT))
+	root.visibility_layer = VIS_DEFAULT | VIS_FX | VIS_FADE
 	var run := Node.new()
 	run.name = "RunController"
 	run.set_script(load(RUN_SCRIPT))
 	_add_unique(root, run)
 	var world := Node2D.new()
 	world.name = "World"
+	world.visibility_layer = VIS_DEFAULT | VIS_FX | VIS_FADE
 	root.add_child(world)
 	for i: int in LAYERS.size():
 		var layer := Node2D.new()
 		layer.name = LAYERS[i]
 		layer.set_script(load(LAYER_SCRIPTS[i]))
+		if layer.name == "FxEcho":
+			layer.visibility_layer = VIS_FX
+		elif layer.name == "AfterglowFade":
+			layer.visibility_layer = VIS_FADE
 		_add_unique(world, layer)
 	var camera := Camera2D.new()
 	camera.name = "Camera"
 	camera.position = Vector2(720.0, 540.0)
 	_add_unique(root, camera)
+	var post := CanvasLayer.new()
+	post.name = "Post"
+	post.layer = POST_LAYER
+	root.add_child(post)
+	var afterglow := Node2D.new()
+	afterglow.name = "Afterglow"
+	afterglow.set_script(load(AFTERGLOW_SCRIPT))
+	_add_unique(post, afterglow)
 	var hud_layer := CanvasLayer.new()
 	hud_layer.name = "HUD"
 	hud_layer.layer = 10

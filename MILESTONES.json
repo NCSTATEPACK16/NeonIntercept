@@ -218,8 +218,10 @@
         {
           "id": "S4.1",
           "title": "Render stack, Palette, neon tubes, afterglow, VectorFont",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T13:52Z after: NEON_VERIFY PASS session=S4 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=98s"
+          ]
         },
         {
           "id": "S4.2",

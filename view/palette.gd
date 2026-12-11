@@ -41,6 +41,23 @@ const SHIELD := Color("4DA6FF")
 const ARC := Color("D9D2FF")
 const TRACER := Color("FFE08A")
 const RADAR := Color("7CFFB2")
+## Colour-safe mode (DESIGN §11): every threat turns orange or yellow; the player stays blue/white.
+const SAFE_THREAT_A := Color("FF9F1C")
+const SAFE_THREAT_B := Color("FFD166")
+
+## Set from the `color_safe` setting.
+static var color_safe: bool = false
+
+
+## The colour to draw threat token `token` with: itself, or its colour-safe stand-in.
+## Shapes already differ per type, so two safe hues are enough.
+static func threat(token: Color) -> Color:
+	if not color_safe:
+		return token
+	var rgb := Color(token, 1.0)
+	if rgb == ENEMY_MIRV or rgb == ENEMY_EMP or rgb == ENEMY_STEALTH or rgb == BOSS_MOTHERSHIP:
+		return Color(SAFE_THREAT_B, token.a)
+	return Color(SAFE_THREAT_A, token.a)
 
 
 static func battery_color(kind: WeaponDef.Kind) -> Color:

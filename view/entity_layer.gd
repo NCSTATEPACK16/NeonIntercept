@@ -62,8 +62,8 @@ func draw_enemy(e: SimEnemy) -> void:
 		EnemyDef.Kind.MIRV:
 			_draw_mirv(e)
 		EnemyDef.Kind.MIRV_CHILD:
-			_draw_smoke(e, Palette.ENEMY_MIRV, 0.8)
-			_draw_arrowhead(e.pos, _dir(e), Palette.ENEMY_MIRV, CHILD_SCALE)
+			_draw_smoke(e, Palette.threat(Palette.ENEMY_MIRV), 0.8)
+			_draw_arrowhead(e.pos, _dir(e), Palette.threat(Palette.ENEMY_MIRV), CHILD_SCALE)
 		EnemyDef.Kind.BUNKER:
 			_draw_bunker(e)
 		EnemyDef.Kind.STEALTH:
@@ -77,8 +77,8 @@ func draw_enemy(e: SimEnemy) -> void:
 		EnemyDef.Kind.MOTHERSHIP:
 			_draw_mothership(e as SimMothership)
 		_:
-			_draw_smoke(e, Palette.ENEMY_ICBM, 1.0)
-			_draw_arrowhead(e.pos, _dir(e), Palette.ENEMY_ICBM, 1.0)
+			_draw_smoke(e, Palette.threat(Palette.ENEMY_ICBM), 1.0)
+			_draw_arrowhead(e.pos, _dir(e), Palette.threat(Palette.ENEMY_ICBM), 1.0)
 	if e.is_slowed():
 		_draw_frost(e)
 
@@ -132,7 +132,7 @@ func _draw_arrowhead(at: Vector2, dir: Vector2, color: Color, scale: float) -> v
 ## Amber tri-cluster: three small warheads circling a shared core, a thick amber trail and a
 ## ring that tightens as the split line nears.
 func _draw_mirv(e: SimEnemy) -> void:
-	var color := Palette.ENEMY_MIRV
+	var color := Palette.threat(Palette.ENEMY_MIRV)
 	_draw_smoke(e, color, 1.4)
 	var dir := _dir(e)
 	var spin := anim_time * MIRV_SPIN
@@ -148,7 +148,7 @@ func _draw_mirv(e: SimEnemy) -> void:
 
 ## Orange armoured hexagon with plate seams; cracked plates (and sparks) after the first hit.
 func _draw_bunker(e: SimEnemy) -> void:
-	var color := Palette.ENEMY_BUNKER
+	var color := Palette.threat(Palette.ENEMY_BUNKER)
 	_draw_smoke(e, color, 1.8)
 	var dir := _dir(e)
 	var rot := dir.angle()
@@ -177,7 +177,7 @@ func _draw_bunker(e: SimEnemy) -> void:
 func _draw_glider(g: SimGlider) -> void:
 	if g == null:
 		return
-	var color := Palette.ENEMY_STEALTH
+	var color := Palette.threat(Palette.ENEMY_STEALTH)
 	var dir := _dir(g)
 	var perp := dir.orthogonal()
 	var chevron := PackedVector2Array([g.pos - dir * GLIDER_LEN * 0.6 + perp * GLIDER_SPAN, g.pos + dir * GLIDER_LEN,
@@ -203,7 +203,7 @@ func _draw_glider(g: SimGlider) -> void:
 func _draw_drone(d: SimDrone) -> void:
 	if d == null:
 		return
-	var color := Palette.ENEMY_EMP
+	var color := Palette.threat(Palette.ENEMY_EMP)
 	var diamond := PackedVector2Array([d.pos + Vector2(0.0, -DRONE_SIZE), d.pos + Vector2(DRONE_SIZE, 0.0),
 		d.pos + Vector2(0.0, DRONE_SIZE), d.pos + Vector2(-DRONE_SIZE, 0.0)])
 	draw_colored_polygon(diamond, Color(color, 0.25))
@@ -231,7 +231,7 @@ func _draw_drone(d: SimDrone) -> void:
 func _draw_carrier(c: SimCarrier) -> void:
 	if c == null:
 		return
-	var color := Palette.BOSS
+	var color := Palette.threat(Palette.BOSS)
 	var hull := PackedVector2Array()
 	for v: Vector2 in CARRIER_HULL:
 		hull.append(c.pos + v)
@@ -266,7 +266,7 @@ func _draw_carrier(c: SimCarrier) -> void:
 func _draw_lancer(l: SimLancer) -> void:
 	if l == null:
 		return
-	var color := Palette.BOSS_LANCER
+	var color := Palette.threat(Palette.BOSS_LANCER)
 	var s := sim()
 	if l.is_charging() and s != null and l.target_city >= 0:
 		_draw_charge(l, s.cities[l.target_city].target_point(), color)
@@ -332,7 +332,7 @@ func _draw_charge(l: SimLancer, city: Vector2, color: Color) -> void:
 func _draw_mothership(m: SimMothership) -> void:
 	if m == null:
 		return
-	var color := Palette.BOSS_MOTHERSHIP
+	var color := Palette.threat(Palette.BOSS_MOTHERSHIP)
 	var hull := PackedVector2Array()
 	for v: Vector2 in MOTHERSHIP_HULL:
 		hull.append(m.pos + v)
