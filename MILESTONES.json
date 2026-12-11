@@ -226,8 +226,10 @@
         {
           "id": "S4.2",
           "title": "Shaders: shockwave, plasma, CRT/bloom (Compatibility-safe)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T15:57Z after: NEON_VERIFY PASS session=S4 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=130s"
+          ]
         },
         {
           "id": "S4.3",

@@ -22,6 +22,13 @@ const QA_LIVE_FRAMES := 45
 const QA_AFTERGLOW_WAVE := 6
 ## hud_closeup: the HUD layer scaled up around the top centre.
 const QA_HUD_ZOOM := 1.6
+## S4.2 shader frames: camera zoom on one blast / one Plasma cloud; staggered shockwaves.
+const QA_BLAST_ZOOM := 2.4
+const QA_BLAST_AT := Vector2(720.0, 430.0)
+const QA_PLASMA_ZOOM := 1.9
+const QA_PLASMA_AT := Vector2(700.0, 520.0)
+const QA_WAVE_STAGGER := 0.06
+const QA_CRT_WAVE := 5
 
 @onready var run: RunController = %RunController
 @onready var camera: Camera2D = %Camera
@@ -35,6 +42,9 @@ const QA_HUD_ZOOM := 1.6
 @onready var title_logo: TitleLogo = %TitleLogo
 @onready var afterglow: Afterglow = %Afterglow
 @onready var fx_echo: FxLayer = %FxEcho
+@onready var plasma: PlasmaLayer = %Plasma
+@onready var shockwave: ShockwavePost = %Shockwave
+@onready var crt: CrtPost = %Crt
 
 var layers: Array[ViewLayer] = []
 var autotest: bool = false
@@ -47,7 +57,7 @@ var _qa_bot: AutoPilot = null
 func _ready() -> void:
 	InputBootstrap.register()
 	autotest = WebHooks.is_autotest()
-	for node: Node in [%Backdrop, %Terrain, %Structures, %Entities, %FxEcho, %Fx, %Reticle]:
+	for node: Node in [%Backdrop, %Terrain, %Structures, %Entities, %Plasma, %FxEcho, %Fx, %Reticle]:
 		var layer := node as ViewLayer
 		layer.bind(run)
 		layers.append(layer)
@@ -61,6 +71,8 @@ func _ready() -> void:
 	apply_settings(SaveStore.game.settings())
 	run.run_finished.connect(_on_run_finished)
 	run.sim_events.connect(fx.on_events)
+	shockwave.bind(run)
+	run.sim_events.connect(shockwave.on_events)
 	get_viewport().size_changed.connect(refresh_layout)
 	refresh_layout()
 	run.start_run(_pick_seed())
@@ -84,6 +96,7 @@ func start_mode(mode: RunModes.Mode) -> bool:
 		seed_value = RunModes.daily_seed(SaveStore.utc_date())
 	run.start_run(seed_value, [] as Array[SimSpawn], 1, mode)
 	afterglow.clear()
+	shockwave.clear()
 	return true
 
 
@@ -94,10 +107,12 @@ func _on_run_finished(victory: bool) -> void:
 		RunModes.save_name(run.mode))
 
 
-## Applies the visual settings that S4.1 owns (colour-safe palette, afterglow).
+## Applies the visual settings (DESIGN §13/§14): colour-safe palette, afterglow, CRT, reduce flashes.
 func apply_settings(settings: Dictionary) -> void:
 	Palette.color_safe = bool(settings.get("color_safe", false))
+	FxSettings.reduce_flashes = bool(settings.get("reduce_flashes", false))
 	set_afterglow(bool(settings.get("afterglow", true)))
+	crt.set_enabled(bool(settings.get("crt", true)))
 
 
 func set_afterglow(on: bool) -> void:
@@ -221,7 +236,8 @@ func _tap(screen_position: Vector2) -> void:
 
 func qa_scenarios() -> PackedStringArray:
 	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft", "modes",
-		"title_logo", "hud_closeup", "wave3_mid", "afterglow_on", "afterglow_off"])
+		"title_logo", "hud_closeup", "wave3_mid", "afterglow_on", "afterglow_off", "blast_closeup", "plasma_cloud",
+		"shockwave_multi", "crt_on", "crt_off"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
@@ -241,6 +257,19 @@ func qa_prepare(scenario: String) -> void:
 	if scenario == "afterglow_on" or scenario == "afterglow_off":
 		set_afterglow(scenario == "afterglow_on")
 		await _qa_live(QA_AFTERGLOW_WAVE, &"ace")
+		return
+	if scenario == "blast_closeup":
+		_qa_blast_closeup()
+		return
+	if scenario == "plasma_cloud":
+		_qa_plasma_cloud()
+		return
+	if scenario == "shockwave_multi":
+		_qa_shockwave_multi()
+		return
+	if scenario == "crt_on" or scenario == "crt_off":
+		crt.set_enabled(scenario == "crt_on")
+		await _qa_live(QA_CRT_WAVE, &"veteran")
 		return
 	if scenario == "bestiary":
 		_qa_bestiary()
@@ -486,6 +515,75 @@ func _qa_reset_views() -> void:
 	hud_layer.transform = Transform2D.IDENTITY
 	apply_settings(SaveStore.game.settings())
 	afterglow.clear()
+	shockwave.clear()
+	shockwave.age_scale = 1.0
+	camera.zoom = Vector2.ONE
+	refresh_layout()
+
+
+## An empty wave-3 sky held still (no threats arrive), for the staged shader frames.
+func _qa_still_sky() -> BattleSim:
+	var hold: Array[SimSpawn] = [SimSpawn.new(1_000_000, Catalog.icbm(), 720.0, SimEnemy.TargetKind.CITY, 0)]
+	run.auto_step = false
+	run.start_run(QA_SEED, hold)
+	run.advance_ticks(roundi(Catalog.WAVE_INTRO_SECONDS / BattleSim.DT) + 1)
+	fx.clear()
+	shockwave.clear()
+	return run.sim
+
+
+## A battery's own blast at `at` (as if its interceptor had just arrived).
+func _qa_blast(s: BattleSim, battery: int, at: Vector2) -> SimExplosion:
+	var d := s.batteries[battery].def
+	return s.add_explosion(at, d.blast_radius, d.grow, d.hold, d.fade, d.damage, 0, battery, d.kill_score_mult)
+
+
+## One Flak blast at full size, its shockwave ring a third of the way out, camera at ×2.4.
+func _qa_blast_closeup() -> void:
+	var s := _qa_still_sky()
+	_qa_place(s, Catalog.icbm(), QA_BLAST_AT + Vector2(-150.0, -90.0), SimEnemy.TargetKind.CITY, 2, 0.0)
+	_qa_place(s, Catalog.mirv(), QA_BLAST_AT + Vector2(140.0, 70.0), SimEnemy.TargetKind.CITY, 3, 900.0)
+	var x := _qa_blast(s, 0, QA_BLAST_AT)
+	run.advance_ticks(roundi(x.grow / BattleSim.DT))
+	shockwave.advance(ShockwavePost.LIFE * 0.3)
+	_qa_freeze_post()
+	camera.zoom = Vector2(QA_BLAST_ZOOM, QA_BLAST_ZOOM)
+	camera.position = QA_BLAST_AT
+
+
+## A Plasma cloud mid-hold with three threats inside or at its edge, camera at ×1.9.
+func _qa_plasma_cloud() -> void:
+	var s := _qa_still_sky()
+	_qa_place(s, Catalog.icbm(), QA_PLASMA_AT + Vector2(-260.0, -120.0), SimEnemy.TargetKind.CITY, 1, 0.0)
+	_qa_place(s, Catalog.bunker(), QA_PLASMA_AT + Vector2(250.0, -60.0), SimEnemy.TargetKind.BATTERY, 2, 0.0)
+	var x := _qa_blast(s, 1, QA_PLASMA_AT)
+	run.advance_ticks(roundi((x.grow + x.hold * 0.4) / BattleSim.DT))
+	shockwave.clear()
+	_qa_freeze_post()
+	camera.zoom = Vector2(QA_PLASMA_ZOOM, QA_PLASMA_ZOOM)
+	camera.position = QA_PLASMA_AT
+
+
+## Seven rings at once at staggered ages: Flak, Rail and Plasma blasts, an enemy ground impact
+## and a lost city.
+func _qa_shockwave_multi() -> void:
+	var s := _qa_still_sky()
+	var shots: Array[Array] = [[0, Vector2(330.0, 380.0)], [2, Vector2(1100.0, 300.0)], [1, Vector2(720.0, 560.0)],
+		[0, Vector2(480.0, 640.0)], [2, Vector2(980.0, 620.0)], [0, Vector2(860.0, 260.0)]]
+	for shot: Array in shots:
+		_qa_blast(s, int(shot[0]), shot[1] as Vector2)
+		run.advance_ticks(1)
+		shockwave.advance(QA_WAVE_STAGGER)
+	s.strike_city(4)
+	run.advance_ticks(2)
+	shockwave.advance(QA_WAVE_STAGGER * 2.0)
+	_qa_freeze_post()
+
+
+## Holds pulses and shockwave rings still while the capture settles.
+func _qa_freeze_post() -> void:
+	fx.age_scale = 0.0
+	shockwave.age_scale = 0.0
 
 
 ## The logo over an empty night sky (the title screen itself is S5).

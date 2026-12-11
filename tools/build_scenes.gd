@@ -11,14 +11,18 @@ const HUD_SCRIPT := "res://ui/hud.gd"
 ## World render layers, back to front (DESIGN §11).
 ## AfterglowFade sits just below Fx and only draws into the afterglow buffer (S4.1).
 ## FxEcho is a mirror of Fx drawn only into the afterglow buffer.
-const LAYERS: Array[String] = ["Backdrop", "Terrain", "Structures", "Entities", "AfterglowFade", "FxEcho", "Fx",
-	"Reticle"]
+## Plasma draws the Plasma Nova fireballs (shader) under Fx's crisp rims (S4.2).
+const LAYERS: Array[String] = ["Backdrop", "Terrain", "Structures", "Entities", "Plasma", "AfterglowFade", "FxEcho",
+	"Fx", "Reticle"]
 const LAYER_SCRIPTS: Array[String] = [
 	"res://view/backdrop_layer.gd", "res://view/terrain_layer.gd", "res://view/structures_layer.gd",
-	"res://view/entity_layer.gd", "res://view/afterglow_fade.gd", "res://view/fx_layer.gd", "res://view/fx_layer.gd",
+	"res://view/entity_layer.gd", "res://view/plasma_layer.gd", "res://view/afterglow_fade.gd", "res://view/fx_layer.gd", "res://view/fx_layer.gd",
 	"res://view/reticle_layer.gd",
 ]
 const AFTERGLOW_SCRIPT := "res://view/afterglow.gd"
+## Post layer, back to front (DESIGN §11): afterglow → shockwave → back-buffer copy → CRT.
+const SHOCKWAVE_SCRIPT := "res://view/shockwave_post.gd"
+const CRT_SCRIPT := "res://view/crt_post.gd"
 ## Canvas visibility bits (must match Afterglow.FX_BIT / FADE_BIT): a node renders in a viewport
 ## only if it and all its parents share a bit with that viewport's cull mask.
 const VIS_DEFAULT := 1
@@ -83,6 +87,12 @@ func _build_main() -> void:
 	afterglow.name = "Afterglow"
 	afterglow.set_script(load(AFTERGLOW_SCRIPT))
 	_add_unique(post, afterglow)
+	_add_unique(post, _full_rect("Shockwave", SHOCKWAVE_SCRIPT))
+	var copy := BackBufferCopy.new()
+	copy.name = "CrtCopy"
+	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	post.add_child(copy)
+	_add_unique(post, _full_rect("Crt", CRT_SCRIPT))
 	var hud_layer := CanvasLayer.new()
 	hud_layer.name = "HUD"
 	hud_layer.layer = 10
@@ -107,6 +117,16 @@ func _build_main() -> void:
 			c.set_anchors_preset(Control.PRESET_FULL_RECT)
 		_add_unique(hud_layer, c)
 	_save_scene(root, "res://scenes/Main.tscn")
+
+
+## A full-window ColorRect running `script` (post passes).
+func _full_rect(node_name: String, script: String) -> ColorRect:
+	var rect := ColorRect.new()
+	rect.name = node_name
+	rect.set_script(load(script))
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	return rect
 
 
 func _add_unique(parent: Node, child: Node) -> void:

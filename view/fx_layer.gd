@@ -34,6 +34,13 @@ const TRACER_LIFE := 0.12
 const SHIELD_FLASH_LIFE := 0.6
 const REBUILD_FLASH_LIFE := 1.2
 const COMBO_NAMES: Array[String] = ["", "", "DOUBLE", "TRIPLE"]
+## Blast core (S4.2): a radial glow texture generated in code (white centre → transparent edge),
+## tinted by the blast-core ramp. GLOW_SPREAD: glow size relative to the blast radius.
+const GLOW_SIZE := 128
+const GLOW_SPREAD := 1.35
+const GLOW_ALPHA := 0.55
+const HOT_SPREAD := 0.7
+const HOT_ALPHA := 0.75
 
 
 class Pulse:
@@ -57,6 +64,7 @@ const TEXT_HEIGHT_SHARE := 0.72
 enum PulseKind { KILL, MUZZLE, DRY, CITY, SPLIT, HIT, TEXT, RING, BEAM, ARC }
 
 var _pulses: Array[Pulse] = []
+static var _glow: GradientTexture2D = null
 ## Set on the afterglow echo (S4.1): it draws `mirror_of`'s pulses (the same array) and the same
 ## sim explosions into the afterglow buffer, never ages or adds pulses itself.
 var mirror_of: FxLayer = null
@@ -257,20 +265,16 @@ func _draw_explosion(s: BattleSim, x: SimExplosion) -> void:
 		# Cluster Flak: a thin tether back to the parent blast's centre, and its ring.
 		draw_line(x.parent_pos, x.pos, Color(ring, 0.35 * fade), 1.0, true)
 		Neon.circle(self, x.parent_pos, x.parent_pos.distance_to(x.pos), Color(ring, 0.18 * fade), 0.4, 40)
-	if t < BattleSim.DT * 2.0:
+	if t < BattleSim.DT * 2.0 and not FxSettings.reduce_flashes:
 		draw_circle(x.pos, r * 1.6, Color(Palette.BLAST_CORE_A, 0.5))
-	draw_circle(x.pos, r, Color(Palette.blast_core(u), 0.22 * fade))
-	draw_circle(x.pos, r * 0.55, Color(Palette.blast_core(u * 0.6), 0.35 * fade))
+	draw_glow(x.pos, r * GLOW_SPREAD, Color(Palette.blast_core(u), GLOW_ALPHA * fade))
+	draw_glow(x.pos, r * HOT_SPREAD, Color(Palette.blast_core(u * 0.6), HOT_ALPHA * fade))
 	Neon.circle(self, x.pos, r, Color(ring, fade))
 	Neon.circle(self, x.pos, r * 1.25 + 10.0 * u, Color(ring, 0.25 * fade), 0.5)
 
 
+## The cloud's rim (its true hit radius) and counter-rotating arcs; PlasmaLayer draws the fire.
 func _draw_plasma(x: SimExplosion, r: float, t: float, fade: float) -> void:
-	var pulse := 0.5 + 0.5 * sin(t * 9.0)
-	var tint := Palette.PLASMA_A.lerp(Palette.PLASMA_B, pulse)
-	draw_circle(x.pos, r, Color(tint, 0.16 * fade))
-	draw_circle(x.pos, r * 0.7, Color(Palette.PLASMA_B, 0.12 * fade))
-	draw_circle(x.pos, r * 0.35, Color(Palette.BLAST_CORE_A, 0.10 * fade))
 	Neon.circle(self, x.pos, r, Color(Palette.PLASMA_A, fade), 1.0, 64)
 	for k: int in 3:
 		var rr := r * (0.45 + 0.17 * float(k))
@@ -285,7 +289,7 @@ func _draw_pulse(p: Pulse) -> void:
 		PulseKind.KILL:
 			var flash := clampf(1.0 - p.age / KILL_FLASH_LIFE, 0.0, 1.0)
 			if flash > 0.0:
-				draw_circle(p.pos, p.size * flash, Color(Palette.BLAST_CORE_A, 0.9 * flash))
+				draw_circle(p.pos, p.size * flash, flash_color(p.color, 0.9 * flash))
 			for i: int in SPARKS:
 				var ang := TAU * float(i) / float(SPARKS) + p.spin
 				var dir := Vector2.from_angle(ang)
@@ -297,7 +301,7 @@ func _draw_pulse(p: Pulse) -> void:
 		PulseKind.DRY:
 			Neon.circle(self, p.pos, p.size * (0.5 + k), Color(p.color, 1.0 - k), 0.6, 24)
 		PulseKind.SPLIT:
-			draw_circle(p.pos, p.size * (1.0 - k) * 0.6, Color(Palette.BLAST_CORE_A, 0.8 * (1.0 - k)))
+			draw_circle(p.pos, p.size * (1.0 - k) * 0.6, flash_color(p.color, 0.8 * (1.0 - k)))
 			Neon.circle(self, p.pos, p.size * (0.3 + 1.4 * k), Color(p.color, 1.0 - k), 0.7, 32)
 		PulseKind.HIT:
 			Neon.circle(self, p.pos, p.size * (0.4 + 0.8 * k), Color(p.color, 1.0 - k), 0.6, 6)
@@ -322,6 +326,34 @@ func _draw_pulse(p: Pulse) -> void:
 		PulseKind.CITY:
 			draw_circle(p.pos, p.size * (0.4 + k), Color(p.color, 0.35 * (1.0 - k)))
 			Neon.circle(self, p.pos, p.size * (0.4 + 1.2 * k), Color(Palette.BLAST_CORE_C, 1.0 - k))
+
+
+## The shared radial glow: bright centre, smooth falloff to nothing at the edge.
+static func glow_texture() -> GradientTexture2D:
+	if _glow == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.25, 0.6, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.7), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0)])
+		_glow = GradientTexture2D.new()
+		_glow.gradient = g
+		_glow.width = GLOW_SIZE
+		_glow.height = GLOW_SIZE
+		_glow.fill = GradientTexture2D.FILL_RADIAL
+		_glow.fill_from = Vector2(0.5, 0.5)
+		_glow.fill_to = Vector2(1.0, 0.5)
+	return _glow
+
+
+## A soft additive glow of radius `radius` tinted `tint`.
+func draw_glow(at: Vector2, radius: float, tint: Color) -> void:
+	draw_texture_rect(glow_texture(), Rect2(at - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false, tint)
+
+
+## A white flash, or (Reduce Flashes) a dim flash in the event's own colour.
+static func flash_color(tint: Color, alpha: float) -> Color:
+	if FxSettings.reduce_flashes:
+		return Color(tint, alpha * FxSettings.REDUCED_CHROMA)
+	return Color(Palette.BLAST_CORE_A, alpha)
 
 
 ## Chain-lightning: a jagged bolt (seeded per target so it doesn't flicker) with a bright core.

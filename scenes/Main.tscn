@@ -1,66 +1,73 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://game/main.gd" id="1_cvmbd"]
-[ext_resource type="Script" path="res://game/run_controller.gd" id="2_ft6cd"]
-[ext_resource type="Script" path="res://view/backdrop_layer.gd" id="3_bb450"]
-[ext_resource type="Script" path="res://view/terrain_layer.gd" id="4_nfivy"]
-[ext_resource type="Script" path="res://view/structures_layer.gd" id="5_1nqs0"]
-[ext_resource type="Script" path="res://view/entity_layer.gd" id="6_1iba3"]
-[ext_resource type="Script" path="res://view/afterglow_fade.gd" id="7_yxlcp"]
-[ext_resource type="Script" path="res://view/fx_layer.gd" id="8_ebg2g"]
-[ext_resource type="Script" path="res://view/reticle_layer.gd" id="9_2ofn6"]
-[ext_resource type="Script" path="res://view/afterglow.gd" id="10_xa025"]
-[ext_resource type="Script" path="res://ui/hud.gd" id="11_36rkl"]
-[ext_resource type="Script" path="res://ui/upgrade_strip.gd" id="12_fs0b5"]
-[ext_resource type="Script" path="res://ui/tally_panel.gd" id="13_ma7h6"]
-[ext_resource type="Script" path="res://ui/draft_screen.gd" id="14_e2s0e"]
-[ext_resource type="Script" path="res://ui/mode_panel.gd" id="15_gsxep"]
-[ext_resource type="Script" path="res://ui/title_logo.gd" id="16_v0vrg"]
+[ext_resource type="Script" path="res://game/main.gd" id="1_nfivy"]
+[ext_resource type="Script" path="res://game/run_controller.gd" id="2_1nqs0"]
+[ext_resource type="Script" path="res://view/backdrop_layer.gd" id="3_1iba3"]
+[ext_resource type="Script" path="res://view/terrain_layer.gd" id="4_yxlcp"]
+[ext_resource type="Script" path="res://view/structures_layer.gd" id="5_ebg2g"]
+[ext_resource type="Script" path="res://view/entity_layer.gd" id="6_2ofn6"]
+[ext_resource type="Script" path="res://view/plasma_layer.gd" id="7_xa025"]
+[ext_resource type="Script" path="res://view/afterglow_fade.gd" id="8_36rkl"]
+[ext_resource type="Script" path="res://view/fx_layer.gd" id="9_fs0b5"]
+[ext_resource type="Script" path="res://view/reticle_layer.gd" id="10_ma7h6"]
+[ext_resource type="Script" path="res://view/afterglow.gd" id="11_e2s0e"]
+[ext_resource type="Script" path="res://view/shockwave_post.gd" id="12_gsxep"]
+[ext_resource type="Script" path="res://view/crt_post.gd" id="13_v0vrg"]
+[ext_resource type="Script" path="res://ui/hud.gd" id="14_dg70y"]
+[ext_resource type="Script" path="res://ui/upgrade_strip.gd" id="15_pnhog"]
+[ext_resource type="Script" path="res://ui/tally_panel.gd" id="16_2c4at"]
+[ext_resource type="Script" path="res://ui/draft_screen.gd" id="17_g6wdg"]
+[ext_resource type="Script" path="res://ui/mode_panel.gd" id="18_hq6as"]
+[ext_resource type="Script" path="res://ui/title_logo.gd" id="19_kxyth"]
 
 [node name="Main" type="Node2D" unique_id=1015608139]
 visibility_layer = 7
-script = ExtResource("1_cvmbd")
+script = ExtResource("1_nfivy")
 
 [node name="RunController" type="Node" parent="." unique_id=850255580]
 unique_name_in_owner = true
-script = ExtResource("2_ft6cd")
+script = ExtResource("2_1nqs0")
 
 [node name="World" type="Node2D" parent="." unique_id=213787339]
 visibility_layer = 7
 
 [node name="Backdrop" type="Node2D" parent="World" unique_id=577097731]
 unique_name_in_owner = true
-script = ExtResource("3_bb450")
+script = ExtResource("3_1iba3")
 
 [node name="Terrain" type="Node2D" parent="World" unique_id=239158706]
 unique_name_in_owner = true
-script = ExtResource("4_nfivy")
+script = ExtResource("4_yxlcp")
 
 [node name="Structures" type="Node2D" parent="World" unique_id=343810081]
 unique_name_in_owner = true
-script = ExtResource("5_1nqs0")
+script = ExtResource("5_ebg2g")
 
 [node name="Entities" type="Node2D" parent="World" unique_id=929858722]
 unique_name_in_owner = true
-script = ExtResource("6_1iba3")
+script = ExtResource("6_2ofn6")
+
+[node name="Plasma" type="Node2D" parent="World" unique_id=769451323]
+unique_name_in_owner = true
+script = ExtResource("7_xa025")
 
 [node name="AfterglowFade" type="Node2D" parent="World" unique_id=516171544]
 unique_name_in_owner = true
 visibility_layer = 4
-script = ExtResource("7_yxlcp")
+script = ExtResource("8_36rkl")
 
 [node name="FxEcho" type="Node2D" parent="World" unique_id=391304634]
 unique_name_in_owner = true
 visibility_layer = 2
-script = ExtResource("8_ebg2g")
+script = ExtResource("9_fs0b5")
 
 [node name="Fx" type="Node2D" parent="World" unique_id=945360795]
 unique_name_in_owner = true
-script = ExtResource("8_ebg2g")
+script = ExtResource("9_fs0b5")
 
 [node name="Reticle" type="Node2D" parent="World" unique_id=879498917]
 unique_name_in_owner = true
-script = ExtResource("9_2ofn6")
+script = ExtResource("10_ma7h6")
 
 [node name="Camera" type="Camera2D" parent="." unique_id=886775532]
 unique_name_in_owner = true
@@ -71,7 +78,26 @@ layer = 5
 
 [node name="Afterglow" type="Node2D" parent="Post" unique_id=789324966]
 unique_name_in_owner = true
-script = ExtResource("10_xa025")
+script = ExtResource("11_e2s0e")
+
+[node name="Shockwave" type="ColorRect" parent="Post" unique_id=843852806]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("12_gsxep")
+
+[node name="CrtCopy" type="BackBufferCopy" parent="Post" unique_id=685687487]
+copy_mode = 2
+
+[node name="Crt" type="ColorRect" parent="Post" unique_id=89486532]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("13_v0vrg")
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=190474916]
 layer = 10
@@ -83,7 +109,7 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
-script = ExtResource("11_36rkl")
+script = ExtResource("14_dg70y")
 
 [node name="Score" type="Label" parent="HUD/Hud" unique_id=765670306]
 layout_mode = 0
@@ -102,7 +128,7 @@ unique_name_in_owner = true
 layout_mode = 3
 anchors_preset = 0
 mouse_filter = 2
-script = ExtResource("12_fs0b5")
+script = ExtResource("15_pnhog")
 
 [node name="TallyPanel" type="Control" parent="HUD" unique_id=163789484]
 unique_name_in_owner = true
@@ -111,7 +137,7 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
-script = ExtResource("13_ma7h6")
+script = ExtResource("16_2c4at")
 
 [node name="DraftScreen" type="Control" parent="HUD" unique_id=745648903]
 unique_name_in_owner = true
@@ -120,7 +146,7 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
-script = ExtResource("14_e2s0e")
+script = ExtResource("17_g6wdg")
 
 [node name="ModePanel" type="Control" parent="HUD" unique_id=675648811]
 unique_name_in_owner = true
@@ -129,7 +155,7 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
-script = ExtResource("15_gsxep")
+script = ExtResource("18_hq6as")
 
 [node name="TitleLogo" type="Control" parent="HUD" unique_id=797579913]
 unique_name_in_owner = true
@@ -138,4 +164,4 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
-script = ExtResource("16_v0vrg")
+script = ExtResource("19_kxyth")
