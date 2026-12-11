@@ -104,7 +104,7 @@ Speeds are for wave 1 and scale `×(1 + 0.06·(wave−1))`, capped ×1.8 (endles
 
 ## 7. Waves & run structure
 
-- **Run = 15 waves** (D020). Flow per wave: `WAVE_INTRO (1.5 s) → COMBAT → WAVE_CLEAR → TALLY → DRAFT` (waves 1–14) → next wave. Wave 15 ends in **VICTORY**. Timings: WAVE_CLEAR banner 1.0 s, TALLY 2.0 s (until S3 the DRAFT is a 0.5 s "REARMING" placeholder). Shots are refused during TALLY and DRAFT. The wave (and the battery reload) starts when COMBAT starts.
+- **Run = 15 waves** (D020). Flow per wave: `WAVE_INTRO (1.5 s) → COMBAT → WAVE_CLEAR → TALLY → DRAFT` (waves 1–14) → next wave. Wave 15 ends in **VICTORY**. Timings: WAVE_CLEAR banner 1.0 s, TALLY 2.0 s (the tally lines count up in turn, 0.35 s each, 0.3 s apart). DRAFT waits for the player's pick (S3.4). Shots are refused during TALLY and DRAFT. The wave (and the battery reload) starts when COMBAT starts.
 - **Boss slots:** W5 Siege Lancer, W10 Swarm Mothership, W15 Orbital Carrier. On a boss wave the escorts use **60 %** of `B(w)`, and the wave is clear only after the boss dies.
 - **Game over** when all 6 cities are destroyed (batteries alone don't keep you alive).
 - **Threat budget** `B(w) = 8 + 4w` (W1 = 12 … W15 = 68; boss waves use 60 % of it for escorts). Costs: ICBM 1, MIRV 3, EMP 2, Stealth 2, Bunker 3. At least 50 % of the budget is ICBMs in waves 2–4.

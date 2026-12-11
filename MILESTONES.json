@@ -180,8 +180,10 @@
         {
           "id": "S3.4",
           "title": "Tally + draft UI; wave1 -> upgrade -> wave2 acceptance",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T04:24Z after: NEON_VERIFY PASS session=S3 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=81s"
+          ]
         },
         {
           "id": "S3.5",

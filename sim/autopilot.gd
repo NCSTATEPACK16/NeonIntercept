@@ -184,3 +184,15 @@ func _prune(sim: BattleSim) -> void:
 		for id: int in table.keys():
 			if not live.has(id):
 				table.erase(id)
+
+
+# ---------------------------------------------------------------- drafting (DESIGN §17)
+
+## Which card to take (index into `offer`).
+func choose_card(_sim: BattleSim, offer: Array[UpgradeDef]) -> int:
+	return 0 if not offer.is_empty() else -1
+
+
+## Whether to spend the run's one reroll on `offer`.
+func wants_reroll(_sim: BattleSim, _offer: Array[UpgradeDef]) -> bool:
+	return false

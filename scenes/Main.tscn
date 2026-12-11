@@ -1,47 +1,50 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://game/main.gd" id="1_q8u5g"]
-[ext_resource type="Script" path="res://game/run_controller.gd" id="2_lhr70"]
-[ext_resource type="Script" path="res://view/backdrop_layer.gd" id="3_wp0k4"]
-[ext_resource type="Script" path="res://view/terrain_layer.gd" id="4_bjd11"]
-[ext_resource type="Script" path="res://view/structures_layer.gd" id="5_qmy6f"]
-[ext_resource type="Script" path="res://view/entity_layer.gd" id="6_mwfav"]
-[ext_resource type="Script" path="res://view/fx_layer.gd" id="7_3p2gp"]
-[ext_resource type="Script" path="res://view/reticle_layer.gd" id="8_cvmbd"]
-[ext_resource type="Script" path="res://ui/hud.gd" id="9_ft6cd"]
+[ext_resource type="Script" path="res://game/main.gd" id="1_bjd11"]
+[ext_resource type="Script" path="res://game/run_controller.gd" id="2_qmy6f"]
+[ext_resource type="Script" path="res://view/backdrop_layer.gd" id="3_mwfav"]
+[ext_resource type="Script" path="res://view/terrain_layer.gd" id="4_3p2gp"]
+[ext_resource type="Script" path="res://view/structures_layer.gd" id="5_cvmbd"]
+[ext_resource type="Script" path="res://view/entity_layer.gd" id="6_ft6cd"]
+[ext_resource type="Script" path="res://view/fx_layer.gd" id="7_bb450"]
+[ext_resource type="Script" path="res://view/reticle_layer.gd" id="8_nfivy"]
+[ext_resource type="Script" path="res://ui/hud.gd" id="9_1nqs0"]
+[ext_resource type="Script" path="res://ui/upgrade_strip.gd" id="10_1iba3"]
+[ext_resource type="Script" path="res://ui/tally_panel.gd" id="11_yxlcp"]
+[ext_resource type="Script" path="res://ui/draft_screen.gd" id="12_ebg2g"]
 
 [node name="Main" type="Node2D" unique_id=1015608139]
-script = ExtResource("1_q8u5g")
+script = ExtResource("1_bjd11")
 
 [node name="RunController" type="Node" parent="." unique_id=850255580]
 unique_name_in_owner = true
-script = ExtResource("2_lhr70")
+script = ExtResource("2_qmy6f")
 
 [node name="World" type="Node2D" parent="." unique_id=213787339]
 
 [node name="Backdrop" type="Node2D" parent="World" unique_id=577097731]
 unique_name_in_owner = true
-script = ExtResource("3_wp0k4")
+script = ExtResource("3_mwfav")
 
 [node name="Terrain" type="Node2D" parent="World" unique_id=239158706]
 unique_name_in_owner = true
-script = ExtResource("4_bjd11")
+script = ExtResource("4_3p2gp")
 
 [node name="Structures" type="Node2D" parent="World" unique_id=343810081]
 unique_name_in_owner = true
-script = ExtResource("5_qmy6f")
+script = ExtResource("5_cvmbd")
 
 [node name="Entities" type="Node2D" parent="World" unique_id=929858722]
 unique_name_in_owner = true
-script = ExtResource("6_mwfav")
+script = ExtResource("6_ft6cd")
 
 [node name="Fx" type="Node2D" parent="World" unique_id=945360795]
 unique_name_in_owner = true
-script = ExtResource("7_3p2gp")
+script = ExtResource("7_bb450")
 
 [node name="Reticle" type="Node2D" parent="World" unique_id=879498917]
 unique_name_in_owner = true
-script = ExtResource("8_cvmbd")
+script = ExtResource("8_nfivy")
 
 [node name="Camera" type="Camera2D" parent="." unique_id=886775532]
 unique_name_in_owner = true
@@ -57,7 +60,7 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
-script = ExtResource("9_ft6cd")
+script = ExtResource("9_1nqs0")
 
 [node name="Score" type="Label" parent="HUD/Hud" unique_id=765670306]
 layout_mode = 0
@@ -70,3 +73,28 @@ layout_mode = 0
 
 [node name="Hint" type="Label" parent="HUD/Hud" unique_id=673565945]
 layout_mode = 0
+
+[node name="UpgradeStrip" type="Control" parent="HUD" unique_id=342464016]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 0
+mouse_filter = 2
+script = ExtResource("10_1iba3")
+
+[node name="TallyPanel" type="Control" parent="HUD" unique_id=163789484]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("11_yxlcp")
+
+[node name="DraftScreen" type="Control" parent="HUD" unique_id=745648903]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("12_ebg2g")

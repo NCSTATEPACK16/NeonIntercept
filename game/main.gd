@@ -21,6 +21,9 @@ const QA_CHAOS_SECONDS := 12.6
 @onready var hud: Hud = %Hud
 @onready var reticle: ReticleLayer = %Reticle
 @onready var fx: FxLayer = %Fx
+@onready var draft_screen: DraftScreen = %DraftScreen
+@onready var tally_panel: TallyPanel = %TallyPanel
+@onready var strip: UpgradeStrip = %UpgradeStrip
 
 var layers: Array[ViewLayer] = []
 var autotest: bool = false
@@ -36,6 +39,10 @@ func _ready() -> void:
 		layer.bind(run)
 		layers.append(layer)
 	hud.bind(run)
+	draft_screen.bind(run)
+	draft_screen.strip = strip
+	tally_panel.bind(run)
+	strip.bind(run)
 	run.sim_events.connect(fx.on_events)
 	get_viewport().size_changed.connect(refresh_layout)
 	refresh_layout()
@@ -71,6 +78,9 @@ func apply_layout(logical: Vector2, safe: Rect2) -> void:
 	for layer: ViewLayer in layers:
 		layer.set_view_rect(view)
 	hud.apply_layout(safe)
+	draft_screen.apply_layout(safe)
+	tally_panel.apply_layout(safe)
+	strip.position = Vector2(safe.get_center().x, safe.position.y + Hud.STRIP_TOP)
 
 
 func _notification(what: int) -> void:
@@ -104,6 +114,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if motion.device != InputEvent.DEVICE_ID_EMULATION and Time.get_ticks_msec() - _last_touch_msec > TOUCH_MOUSE_GUARD_MS:
 			reticle.show_mouse = true
 		return
+	if run.state == RunController.State.DRAFT:
+		_draft_key(event)
+		return
 	if event.is_action_pressed(&"arm_flak"):
 		run.arm(0)
 	elif event.is_action_pressed(&"arm_plasma"):
@@ -118,7 +131,29 @@ func _unhandled_input(event: InputEvent) -> void:
 		run.restart()
 
 
+## Draft keys (DESIGN §2): 1/2/3 take a card, R rerolls; pause still works.
+func _draft_key(event: InputEvent) -> void:
+	if event.is_action_pressed(&"arm_flak"):
+		run.pick(0)
+	elif event.is_action_pressed(&"arm_plasma"):
+		run.pick(1)
+	elif event.is_action_pressed(&"arm_rail"):
+		run.pick(2)
+	elif event.is_action_pressed(&"restart"):
+		run.reroll()
+	elif event.is_action_pressed(&"pause"):
+		run.set_paused(not run.paused)
+
+
 func _tap(screen_position: Vector2) -> void:
+	if run.state == RunController.State.DRAFT and not run.paused:
+		# The HUD canvas layer has no transform: screen (viewport) coordinates are its coordinates.
+		var target := draft_screen.hit(screen_position)
+		if target == DraftScreen.HIT_REROLL:
+			run.reroll()
+		elif target >= 0:
+			run.pick(target)
+		return
 	var world := get_canvas_transform().affine_inverse() * screen_position
 	reticle.mark_tap(world)
 	run.handle_tap(world)
@@ -127,7 +162,7 @@ func _tap(screen_position: Vector2) -> void:
 # ---------------------------------------------------------------- visual QA (tests/qa/capture.gd)
 
 func qa_scenarios() -> PackedStringArray:
-	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense"])
+	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
@@ -148,6 +183,9 @@ func qa_prepare(scenario: String) -> void:
 		return
 	if scenario == "defense":
 		_qa_defense()
+		return
+	if scenario == "tally" or scenario == "draft":
+		_qa_tally_and_draft(scenario == "draft")
 		return
 	if scenario != "midwave":
 		return
@@ -318,6 +356,35 @@ func _qa_defense() -> void:
 	for _i: int in 3:
 		run.advance_ticks(1)
 	fx.age_scale = 0.0
+
+
+## The S3.4 screens: the wave tally fully counted up (PERFECT), or the draft with a card that
+## would stack (II), an Uncommon and the red-framed trade-off, over a quiet battlefield.
+func _qa_tally_and_draft(draft: bool) -> void:
+	var hold: Array[SimSpawn] = [SimSpawn.new(1_000_000, Catalog.icbm(), 720.0, SimEnemy.TargetKind.CITY, 0)]
+	run.auto_step = false
+	run.start_run(QA_SEED, hold)
+	fx.clear()
+	var s := run.sim
+	for id: StringName in [&"wide_warheads", &"city_shields", &"chain_arcs"]:
+		s.apply_upgrade(Catalog.upgrade(id))
+	s.start_wave(4, hold)
+	run.wave_number = 4
+	run.advance_ticks(2)
+	s.tally_wave()
+	run.state = RunController.State.WAVE_CLEAR
+	run.state_ticks = 0
+	tally_panel.elapsed = 5.0
+	if not draft:
+		run.state = RunController.State.TALLY
+		return
+	run.state = RunController.State.TALLY
+	run.state_ticks = roundi(Catalog.TALLY_SECONDS / BattleSim.DT)
+	run.advance_ticks(1)
+	var offer: Array[UpgradeDef] = [Catalog.upgrade(&"wide_warheads"), Catalog.upgrade(&"plasma_afterburn"),
+		Catalog.upgrade(&"overclock")]
+	s.draft.current = offer
+	run.draft_changed.emit(offer)
 
 
 func _qa_place(s: BattleSim, def: EnemyDef, at: Vector2, kind: SimEnemy.TargetKind, index: int, aux: float,

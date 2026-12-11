@@ -39,7 +39,7 @@ func test_bot_plays_full_runs() -> void:
 			if driver.run.state == RunController.State.VICTORY:
 				wins[skill] = int(wins[skill]) + 1
 			var h := driver.state_hash()
-			var replayed := BotDriver.replay(seed_value, driver.commands, driver.ticks)
+			var replayed := BotDriver.replay(seed_value, driver.commands, driver.ticks, driver.picks)
 			expect_eq(replayed, h, "seed %d replays to the same state_hash" % seed_value)
 			var s := driver.run.sim
 			rows.append("%d,%s,%d,%s,%d,%d,%d,%s,%d,%.3f,%s" % [seed_value, skill, driver.wave_reached(),

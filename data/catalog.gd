@@ -50,8 +50,6 @@ const FIRST_SALVO_DELAY := 0.5
 const SALVO_SPREAD_SECONDS := 0.35
 const WAVE_CLEAR_SECONDS := 1.0
 const TALLY_SECONDS := 2.0
-## The draft screen arrives in S3; until then DRAFT shows briefly and auto-continues.
-const DRAFT_PLACEHOLDER_SECONDS := 0.5
 const RETRY_DELAY_SECONDS := 1.0
 ## Boss waves spend this share of B(w) on escorts (DESIGN §7).
 const BOSS_ESCORT_SHARE := 0.6

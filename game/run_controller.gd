@@ -2,11 +2,15 @@ class_name RunController
 extends Node
 ## Owns the BattleSim for one run: fixed-step accumulator, time scale, pause, and the run state
 ## machine (DESIGN §7): TITLE (stub) → WAVE_INTRO → PLAYING (combat) → WAVE_CLEAR → TALLY →
-## DRAFT (placeholder until S3: auto-continues) → WAVE_INTRO … ; wave 15 clears into VICTORY; all
+## DRAFT (waits for pick() / reroll(), DESIGN §9) → WAVE_INTRO … ; wave 15 clears into VICTORY; all
 ## cities lost → GAME_OVER. Turns taps into sim commands and forwards drained sim events.
 
 signal state_changed(new_state: State)
 signal sim_events(events: Array[SimEvent])
+## A draft opened or was rerolled: the cards on the table.
+signal draft_changed(offer: Array[UpgradeDef])
+## The player took card `index` (already applied to the sim's Modifiers).
+signal upgrade_picked(def: UpgradeDef, index: int)
 
 enum State { TITLE, WAVE_INTRO, PLAYING, WAVE_CLEAR, TALLY, DRAFT, GAME_OVER, VICTORY }
 
@@ -139,11 +143,41 @@ func _advance_flow() -> void:
 				if wave_number >= Catalog.RUN_WAVES:
 					_set_state(State.VICTORY)
 				else:
-					_set_state(State.DRAFT)
-		State.DRAFT:
-			if state_ticks >= _ticks(Catalog.DRAFT_PLACEHOLDER_SECONDS):
-				wave_number += 1
-				_set_state(State.WAVE_INTRO)
+					_open_draft()
+
+
+func _open_draft() -> void:
+	var offer := sim.open_draft()
+	if offer.is_empty():
+		_next_wave()
+		return
+	_set_state(State.DRAFT)
+	draft_changed.emit(offer)
+
+
+## Takes card `index` of the current draft (DRAFT only). Returns false when refused.
+func pick(index: int) -> bool:
+	if state != State.DRAFT or paused:
+		return false
+	var def := sim.pick_draft(index)
+	if def == null:
+		return false
+	upgrade_picked.emit(def, index)
+	_next_wave()
+	return true
+
+
+## Uses the run's one reroll (DRAFT only). Returns false when refused.
+func reroll() -> bool:
+	if state != State.DRAFT or paused or not sim.draft.can_reroll():
+		return false
+	draft_changed.emit(sim.reroll_draft())
+	return true
+
+
+func _next_wave() -> void:
+	wave_number += 1
+	_set_state(State.WAVE_INTRO)
 
 
 static func _ticks(seconds: float) -> int:

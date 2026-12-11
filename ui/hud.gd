@@ -11,6 +11,8 @@ const WAVE_SIZE := Vector2(260.0, 44.0)
 const BANNER_SIZE := Vector2(900.0, 96.0)
 const HINT_SIZE := Vector2(900.0, 40.0)
 const BANNER_Y := 0.34
+## The upgrade strip's top edge, below the score.
+const STRIP_TOP := 84.0
 ## Score count-up: closes this share of the gap per second, and at least COUNT_MIN_RATE points/s.
 const COUNT_GAP_RATE := 6.0
 const COUNT_MIN_RATE := 400.0
@@ -90,11 +92,10 @@ func _process(delta: float) -> void:
 				else:
 					hint = "DEFEND THE CITIES"
 			RunController.State.WAVE_CLEAR, RunController.State.TALLY:
+				# The count-up lines are drawn by TallyPanel.
 				banner = "PERFECT" if s.last_tally != null and s.last_tally.perfect else "WAVE CLEAR"
-				hint = tally_text(s.last_tally)
-			RunController.State.DRAFT:
-				banner = "REARMING"
-				hint = "WAVE %d INCOMING" % (run.wave_number + 1)
+				if s.last_tally != null and s.last_tally.perfect:
+					banner_color = Palette.RARITY_RARE
 			RunController.State.GAME_OVER:
 				banner = "GAME OVER"
 				banner_color = Palette.HUD_WARN
