@@ -140,6 +140,20 @@ const MOTHERSHIP_GLIDERS_PER_LAUNCH := 2
 const LAUNCH_SIDE_OFFSET := 40.0
 
 
+# ---------------------------------------------------------------- upgrades & draft (DESIGN §9)
+const DRAFT_OFFER_SIZE := 3
+## Rarity roll per slot: Common / Uncommon / Rare.
+const DRAFT_RARITY_WEIGHTS: Array[float] = [60.0, 30.0, 10.0]
+## After this many drafts in a row without a Rare, the next draft's slot 3 is Rare.
+const DRAFT_PITY_DRAFTS := 3
+## Rebuild City takes slot 1 with this chance when at least DRAFT_REBUILD_SLOT1_MIN_DOWN cities are down.
+const DRAFT_REBUILD_SLOT1_CHANCE := 0.5
+const DRAFT_REBUILD_SLOT1_MIN_DOWN := 2
+const DRAFT_REROLLS_PER_RUN := 1
+## Auto-CIWS turret mounts on the ridge (DESIGN §3): the first turret, then the second.
+const CIWS_MOUNT_XS: Array[float] = [620.0, 820.0]
+const CIWS_MOUNT_Y := 962.0
+
 static func weapons() -> Array[WeaponDef]:
 	var out: Array[WeaponDef] = []
 	out.append(_weapon(&"flak", "RAPID FLAK", WeaponDef.Kind.FLAK, 1, BATTERY_XS[0], 14, 0.22, 1500.0, 64.0,
@@ -316,3 +330,76 @@ static func _weapon(id: StringName, display_name: String, kind: WeaponDef.Kind, 
 	w.warheads = warheads
 	w.kill_score_mult = score_mult
 	return w
+
+
+static func upgrades() -> Array[UpgradeDef]:
+	var C := UpgradeDef.Rarity.COMMON
+	var U := UpgradeDef.Rarity.UNCOMMON
+	var R := UpgradeDef.Rarity.RARE
+	var out: Array[UpgradeDef] = []
+	out.append(_upgrade(&"wide_warheads", "WIDER WARHEADS", C, 3, ["flak", "plasma", "rail"],
+		"Blast radius x{blast_mult} for every battery.", {"blast_mult": 1.25}))
+	out.append(_upgrade(&"rapid_loaders", "RAPID LOADERS", C, 3, ["economy"],
+		"Cooldowns x{cooldown_mult}.", {"cooldown_mult": 0.8}))
+	out.append(_upgrade(&"deep_magazines", "DEEP MAGAZINES", C, 3, ["economy"],
+		"+{ammo_add} ammo per battery per wave (Twin-Rail +{rail_ammo_add} salvos).",
+		{"ammo_add": 3, "rail_ammo_add": 2}))
+	out.append(_upgrade(&"hot_propellant", "HOT PROPELLANT", C, 3, ["control"],
+		"Interceptor speed x{speed_mult}.", {"speed_mult": 1.25}))
+	out.append(_upgrade(&"rebuild_city", "REBUILD CITY", C, 0, ["defense"],
+		"Restore {rebuild_cities} destroyed city now.", {"rebuild_cities": 1}))
+	out.append(_upgrade(&"city_shields", "CITY ENERGY SHIELDS", U, 2, ["defense"],
+		"Every living city gets a shield that absorbs {shield_hits_add} hit. Recharges each wave.",
+		{"shield_hits_add": 1}))
+	out.append(_upgrade(&"chain_arcs", "CHAIN-LIGHTNING ARCS", U, 3, ["control"],
+		"Each kill arcs to {arcs_add} nearest unhit enemy within {arc_range} px for {arc_damage} damage. Arcs chain once.",
+		{"arcs_add": 1, "arc_range": 140.0, "arc_damage": 1, "arc_generations": 2}))
+	out.append(_upgrade(&"ciws_turret", "AUTO-CIWS POINT DEFENSE", U, 2, ["defense"],
+		"A ridge turret shoots threats below y {ciws_floor_y} within {ciws_range} px: 1 shot / {ciws_interval} s.",
+		{"turrets_add": 1, "ciws_floor_y": 840.0, "ciws_range": 260.0, "ciws_interval": 0.6, "ciws_damage": 1}))
+	out.append(_upgrade(&"proximity_fuzes", "PROXIMITY FUZES", U, 1, ["control"],
+		"Interceptors detonate early when an enemy passes within {fuze_radius} px.", {"fuze_radius": 28.0}))
+	out.append(_upgrade(&"plasma_afterburn", "PLASMA AFTERBURN", U, 2, ["plasma"],
+		"Plasma cloud lasts +{plasma_hold_add} s and grows x{plasma_radius_mult}.",
+		{"plasma_hold_add": 0.7, "plasma_radius_mult": 1.2}))
+	out.append(_upgrade(&"rail_overcharge", "TWIN-RAIL OVERCHARGE", U, 1, ["rail"],
+		"Twin-Rail fires {rail_warheads} converging warheads. Rail kills x{rail_score_mult}.",
+		{"rail_warheads": 3, "rail_score_mult": 2.0}))
+	out.append(_upgrade(&"cluster_flak", "CLUSTER FLAK", R, 1, ["flak"],
+		"Flak blasts throw {cluster_bomblets} bomblets ({cluster_pct}% radius) in a {cluster_ring} px ring.",
+		{"cluster_bomblets": 3, "cluster_radius_frac": 0.4, "cluster_pct": 40, "cluster_ring": 50.0,
+			"cluster_delay": 0.15}))
+	out.append(_upgrade(&"overwatch_radar", "OVERWATCH RADAR", R, 1, ["control"],
+		"Stealth Gliders always visible. Every threat shows its predicted path.", {"radar": true}))
+	out.append(_upgrade(&"emp_hardening", "EMP HARDENING", R, 1, ["defense"],
+		"Batteries ignore EMP. Destroyed drones burst (radius {drone_burst_radius}, {drone_burst_damage} damage).",
+		{"emp_immune": true, "drone_burst_radius": 90.0, "drone_burst_damage": 1}))
+	out.append(_upgrade(&"cryo_shells", "CRYO SHELLS", R, 1, ["control"],
+		"Enemies within {cryo_radius_mult}x blast radius are slowed {cryo_pct}% for {cryo_seconds} s.",
+		{"cryo_radius_mult": 1.5, "cryo_slow": 0.4, "cryo_pct": 40, "cryo_seconds": 2.0}))
+	var oc := _upgrade(&"overclock", "OVERCLOCK", R, 1, ["economy"],
+		"Blast radius x{blast_mult}, interceptor speed x{speed_mult}, but ammo x{ammo_mult}.",
+		{"blast_mult": 1.4, "speed_mult": 1.4, "ammo_mult": 0.75})
+	oc.trade_off = true
+	out.append(oc)
+	return out
+
+
+static func upgrade(id: StringName) -> UpgradeDef:
+	for u: UpgradeDef in upgrades():
+		if u.id == id:
+			return u
+	return null
+
+
+static func _upgrade(id: StringName, display_name: String, rarity: UpgradeDef.Rarity, max_stacks: int,
+		tags: Array[String], text: String, params: Dictionary) -> UpgradeDef:
+	var u := UpgradeDef.new()
+	u.id = id
+	u.display_name = display_name
+	u.rarity = rarity
+	u.max_stacks = max_stacks
+	u.tags = PackedStringArray(tags)
+	u.text = text
+	u.params = params
+	return u

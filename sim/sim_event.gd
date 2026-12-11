@@ -43,6 +43,10 @@ enum Type {
 	BAY_CLOSE,
 	## Boss-wave resupply: battery regained one round.
 	RESUPPLY,
+	## An upgrade stack was added to the Modifiers: value = stacks owned in total.
+	UPGRADE_APPLIED,
+	## Rebuild City restored a city: city = which.
+	CITY_REBUILT,
 }
 
 var type: Type = Type.FIRED

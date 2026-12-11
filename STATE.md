@@ -2,25 +2,19 @@
 _Rolling handoff note. Rewrite the sections each turn and keep it under 120 lines. History lives in `git log` and `docs/DECISIONS.md`._
 
 ## Now
-- Session: S2 (THREAT MATRIX), 7/7 milestones done: session complete, awaiting the human checkpoint (merge S1 then S2, D026)
-- Turn: 13
-- Active milestone: none (S2 done). Next session: S3 COMMAND DOCTRINE (separate /goal)
-- Last verify: NEON_VERIFY PASS session=S2 gates=G0..G8 skipped=none (98 tests + gauntlet 10 seeds × 3 skills)
+- Session: S3 (COMMAND DOCTRINE), 1/6 milestones done
+- Turn: 1
+- Active milestone: S3.2 Weapon & stat upgrades (9)
+- Last verify: NEON_VERIFY PASS session=S3 gates=G0..G8 skipped=none (113 tests + gauntlet 20 seeds × 3 skills)
 - Host: cloud (S1–S4, `NeonIntercept` environment) · Mac (S5)
-- Branch: s2-threat-matrix (pushed, upstream set; cut from s1-first-light, D026)
+- Branch: s3-command-doctrine (cut from origin/main, which has S1+S2 merged; pushed, upstream set)
 - Godot: 4.7.2-stable (cloud setup script pin)
 - Machine: Linux x86_64 · Godot 4.7.2.stable.official.ed1daf0bf · node v22.23.5 · Xvfb :99 (llvmpipe)
 
 ## Next
-1. Human checkpoint after S2 (Bradner Team): play a web build, review docs/BALANCE.md, merge.
-2. S3.1 Upgrade framework (Modifiers) + draft generator. First re-run the gauntlet with drafts and re-check the W11 knee (BALANCE.md).
-- S2.7 built: boss-wave resupply (`BattleSim._resupply`, 1 round / battery / 4 s while a boss lives, RESUPPLY event, D027) which fixed the W10 Mothership ammo lock (veteran lost 6 cities at W10 on 9/10 seeds → 0). Skills: `BotSkillDef.BatteryChoice` AUTO / SENSIBLE / SPECIALIST + `tracks_hidden`; novice (AUTO, nearest, loses hidden gliders), veteran (SENSIBLE), ace (SPECIALIST); `AutoPilot.pick_battery` / `preferred_kind` / `cluster_size`; boss window now requires damageable from first contact to end of grow (fixed the ace's Plasma deflect stall). Gauntlet: 10 seeds × 3 skills full runs, per-skill summary, ace ≥ novice check, CSV per run. docs/BALANCE.md v0. QA scenario `chaos` (mid-W12, veteran holds 12 s then engages). Tests: tests/unit/test_autopilot_skills.gd (8).
-- S2.6 built: `SimLancer` (W5, plates → core, 6 s beam charge), `SimMothership` (W10, bay closed 3.4 / open 1.6 s, launches drones/gliders), boss_for_wave 5/10/15; AutoPilot boss rank + bay window.
-- S2.5 built: RunController flow TITLE/WAVE_INTRO/PLAYING/WAVE_CLEAR/TALLY/DRAFT/GAME_OVER/VICTORY; `BossPart` + `SimBoss`; `SimCarrier` (W15, FINALE); HUD banners per state.
-- S2.4 built: kill scoring (m, Rail ×1.5, family combo ×k cap 8), automatic wave tally, `RunStats`, HUD count-up, popups and combo labels.
-- S2.3 built: `SimGlider` (Bézier + radar cycle), `SimDrone` (band zig-zag, dive, EMP 6 s), EMP view.
-- S2.2 built: per-kind enemy classes (`SimMirv`, `SimBunker`), `_split` with distinct targets ≥ 6° apart.
-- S2.1 built: WaveDirector, AutoPilot v0, BotDriver (record/replay), G8 gauntlet.
+1. S3.2: wire the 9 weapon/stat upgrades into the sim (3-warhead rail, cluster bomblets, cryo slow) + their views + one focused test each.
+2. S3.3 defensive systems, S3.4 draft/tally UI + acceptance, S3.5 SaveStore/modes, S3.6 balance.
+- S3.1 built: `UpgradeDef` (data/upgrade_def.gd: rarity, max_stacks 0 = ∞, tags, text template, params), 16 defs in `Catalog.upgrades()`; `Modifiers` folds params from `stack_list` (`*_mult` multiply, `*_add` add, others are settings; unknown key → push_error) and builds `effective_weapon()`; `Draft` (sim/draft.gd, own RNG from run seed + salt; rarity 60/30/10, pity, maxed exclusion, Rebuild rule via the `rebuild_cities` param, 1 reroll); `BattleSim.mods/draft/apply_upgrade/refresh_weapons/rebuild_city/open_draft/reroll_draft/pick_draft`. Events UPGRADE_APPLIED, CITY_REBUILT. Tests: test_draft.gd (9), test_modifiers.gd (6).
 
 ## Blockers (need Bradner Team)
 - none

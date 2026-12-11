@@ -129,6 +129,8 @@ Speeds are for wave 1 and scale `×(1 + 0.06·(wave−1))`, capped ×1.8 (endles
 
 **Implementation.** `UpgradeDef` (id, name, rarity, max_stacks, tags, text template, params) feeds a single `Modifiers` aggregate that the sim reads. Gameplay code never checks upgrade ids directly.
 
+**Draft & aggregate details (S3.1).** Stacking: `×` effects multiply per stack, `+` effects add, everything else is a setting. Effective ammo = round((base + bonus) × ammo multiplier), at least 1 (Overclock Flak: 14 → 11). If the rolled rarity has nothing left to offer, the slot falls back Common → Uncommon → Rare (wrapping). The pity counter counts drafts, not rerolls; a reroll re-deals with the pity state the draft opened with. Rebuild City restores the lowest-index destroyed city. The draft draws from its own RNG (run seed + salt), so battles never shift the offers.
+
 | id | Name | Rarity | Max | Effect (per stack) |
 |---|---|---|---|---|
 | wide_warheads | Wider Warheads | Common | 3 | Blast radius ×1.25 (all batteries, multiplicative) |

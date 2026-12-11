@@ -23,6 +23,10 @@ var stats: RunStats = RunStats.new()
 var last_tally: WaveTally = null
 ## No city destroyed and no battery knocked offline so far this wave.
 var wave_perfect: bool = true
+## Everything the player's upgrades change (DESIGN §9). Systems read only this aggregate.
+var mods: Modifiers = Modifiers.new()
+## This run's upgrade draft, seeded by the run seed.
+var draft: Draft
 
 var weapons: Array[WeaponDef] = []
 var icbm_def: EnemyDef
@@ -56,6 +60,7 @@ func _init(seed_value: int = 1) -> void:
 	mirv_child_def = Catalog.mirv_child()
 	for i: int in weapons.size():
 		batteries.append(SimBattery.new(i, weapons[i]))
+	draft = Draft.new(seed_value)
 	for i: int in Catalog.CITY_XS.size():
 		cities.append(SimCity.new(i, Catalog.CITY_XS[i], rng.randi()))
 
@@ -100,6 +105,60 @@ func _emit(type: SimEvent.Type, at: Vector2 = Vector2.ZERO) -> SimEvent:
 	e.pos = at
 	_events.append(e)
 	return e
+
+
+# ---------------------------------------------------------------- upgrades (DESIGN §9)
+
+## Adds one stack of `def` to the Modifiers aggregate, refreshes the batteries' effective tuning and
+## runs its instant effect (Rebuild City). Returns false when it was already maxed.
+func apply_upgrade(def: UpgradeDef) -> bool:
+	if not mods.add(def):
+		return false
+	refresh_weapons()
+	for _i: int in Modifiers.instant(def, Draft.REBUILD_KEY):
+		rebuild_city()
+	var e := _emit(SimEvent.Type.UPGRADE_APPLIED)
+	e.value = mods.stack_list.size()
+	return true
+
+
+## Every battery's tuning = its base WeaponDef with the Modifiers applied. Ammo changes show at the
+## next wave start (rearm).
+func refresh_weapons() -> void:
+	for b: SimBattery in batteries:
+		b.def = mods.effective_weapon(weapons[b.index])
+
+
+## Restores the lowest-index destroyed city. Returns its index, or -1 when none is down.
+func rebuild_city() -> int:
+	for c: SimCity in cities:
+		if not c.alive:
+			c.alive = true
+			var e := _emit(SimEvent.Type.CITY_REBUILT, c.target_point())
+			e.city = c.index
+			return c.index
+	return -1
+
+
+func cities_down() -> int:
+	return cities.size() - cities_alive()
+
+
+## Opens the next draft (after the tally).
+func open_draft() -> Array[UpgradeDef]:
+	return draft.offer(mods, cities_down())
+
+
+func reroll_draft() -> Array[UpgradeDef]:
+	return draft.reroll(mods, cities_down())
+
+
+## Takes card `index` from the current offer and applies it. Returns the card (null if invalid).
+func pick_draft(index: int) -> UpgradeDef:
+	var pick := draft.take(index)
+	if pick != null:
+		apply_upgrade(pick)
+	return pick
 
 
 # ---------------------------------------------------------------- waves
@@ -693,6 +752,8 @@ func state_hash() -> int:
 	var parts: Array = [tick, wave, wave_active, game_over, score, shots_fired, rng.state, _next_id,
 		_commands.size(), _spawns.size(), wave_perfect, _resupply_ticks]
 	parts.append_array(stats.hash_parts())
+	parts.append_array(mods.hash_parts())
+	parts.append_array(draft.hash_parts())
 	for b: SimBattery in batteries:
 		parts.append_array([b.ammo, b.cooldown_ticks, b.emp_ticks, b.offline])
 	for c: SimCity in cities:
