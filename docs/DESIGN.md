@@ -113,7 +113,7 @@ Speeds are for wave 1 and scale `×(1 + 0.06·(wave−1))`, capped ×1.8 (endles
 - A wave is clear when everything has spawned and no enemies or interceptors remain.
 - **WaveDirector** turns `(run_seed, wave, modifiers)` into a `WaveDef` (spawn list with tick, type, x, target). It's fully deterministic: the same seed gives the same list.
 - **Endless** (unlocked by the first victory): waves 16+ continue `B(w)` and speed scaling. Bosses repeat on the same 15-wave pattern (wave mod 15 = 5 → Lancer, 10 → Mothership, 0 → Carrier) with boss HP ×(1 + 0.5·cycle), where cycle = ⌊(wave−1)/15⌋. Score is the only goal.
-- **Daily Strike:** seed = `hash("NEON-" + YYYY-MM-DD UTC)`. Waves *and* draft offers are seeded, so everyone faces the same run. The first completed attempt of the day is "official" and recorded. Later attempts are practice.
+- **Daily Strike:** seed = `hash("NEON-" + YYYY-MM-DD UTC)`. (kept positive: `& 0x7FFFFFFF`; a retry replays the same seed as practice) Waves *and* draft offers are seeded, so everyone faces the same run. The first completed attempt of the day is "official" and recorded. Later attempts are practice.
 
 ## 8. Scoring & combos
 
@@ -259,7 +259,7 @@ Reduce motion (shake ×0.25, no zoom punch, slow-mo keeps time scaling but no ca
 }
 ```
 
-Atomic write (tmp + rename). Keep the last good copy as `neon_save.bak.json`. A corrupt file loads the backup, otherwise defaults (never crash). `version` migration hook. History capped at 20. On web, `user://` persists via IndexedDB; check `OS.is_userfs_persistent()` and show a non-blocking note if false.
+Atomic write (tmp + rename). Keep the last good copy as `neon_save.bak.json`. A v0 save (pre-release: a flat `{high_score, best_wave, runs, victories}`) migrates to v1; a file from a newer version is not trusted (backup, then defaults). Bad types fall back to the defaults key by key. A corrupt file loads the backup, otherwise defaults (never crash). `version` migration hook. History capped at 20. On web, `user://` persists via IndexedDB; check `OS.is_userfs_persistent()` and show a non-blocking note if false.
 
 ## 16. Performance budgets
 

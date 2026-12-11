@@ -20,6 +20,7 @@ const SCREENS: Array[Array] = [
 	["UpgradeStrip", "res://ui/upgrade_strip.gd"],
 	["TallyPanel", "res://ui/tally_panel.gd"],
 	["DraftScreen", "res://ui/draft_screen.gd"],
+	["ModePanel", "res://ui/mode_panel.gd"],
 ]
 
 var _ok: bool = true

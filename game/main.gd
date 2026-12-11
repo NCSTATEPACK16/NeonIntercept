@@ -24,6 +24,7 @@ const QA_CHAOS_SECONDS := 12.6
 @onready var draft_screen: DraftScreen = %DraftScreen
 @onready var tally_panel: TallyPanel = %TallyPanel
 @onready var strip: UpgradeStrip = %UpgradeStrip
+@onready var mode_panel: ModePanel = %ModePanel
 
 var layers: Array[ViewLayer] = []
 var autotest: bool = false
@@ -43,6 +44,8 @@ func _ready() -> void:
 	draft_screen.strip = strip
 	tally_panel.bind(run)
 	strip.bind(run)
+	mode_panel.bind(run)
+	run.run_finished.connect(_on_run_finished)
 	run.sim_events.connect(fx.on_events)
 	get_viewport().size_changed.connect(refresh_layout)
 	refresh_layout()
@@ -55,6 +58,25 @@ func _pick_seed() -> int:
 	if autotest or DisplayServer.get_name() == "headless":
 		return DEFAULT_SEED
 	return int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
+
+
+## Starts a run in `mode` (DESIGN §7). Endless is refused until the first victory. The Daily Strike
+## is seeded by today's UTC date. Returns false when refused.
+func start_mode(mode: RunModes.Mode) -> bool:
+	if mode == RunModes.Mode.ENDLESS and not SaveStore.game.endless_unlocked():
+		return false
+	var seed_value := _pick_seed()
+	if mode == RunModes.Mode.DAILY:
+		seed_value = RunModes.daily_seed(SaveStore.utc_date())
+	run.start_run(seed_value, [] as Array[SimSpawn], 1, mode)
+	return true
+
+
+## Records every finished run (DESIGN §15); the mode panel shows what changed.
+func _on_run_finished(victory: bool) -> void:
+	var s := run.sim
+	mode_panel.last_result = SaveStore.record_run(s.score, s.wave, victory, s.run_seed, s.stats.best_combo,
+		RunModes.save_name(run.mode))
 
 
 func shots_fired() -> int:
@@ -81,6 +103,7 @@ func apply_layout(logical: Vector2, safe: Rect2) -> void:
 	draft_screen.apply_layout(safe)
 	tally_panel.apply_layout(safe)
 	strip.position = Vector2(safe.get_center().x, safe.position.y + Hud.STRIP_TOP)
+	mode_panel.apply_layout(safe)
 
 
 func _notification(what: int) -> void:
@@ -154,6 +177,11 @@ func _tap(screen_position: Vector2) -> void:
 		elif target >= 0:
 			run.pick(target)
 		return
+	if run.is_run_over():
+		var picked := mode_panel.hit(screen_position)
+		if picked >= 0:
+			start_mode(picked as RunModes.Mode)
+			return
 	var world := get_canvas_transform().affine_inverse() * screen_position
 	reticle.mark_tap(world)
 	run.handle_tap(world)
@@ -162,7 +190,7 @@ func _tap(screen_position: Vector2) -> void:
 # ---------------------------------------------------------------- visual QA (tests/qa/capture.gd)
 
 func qa_scenarios() -> PackedStringArray:
-	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft"])
+	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft", "modes"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
@@ -183,6 +211,9 @@ func qa_prepare(scenario: String) -> void:
 		return
 	if scenario == "defense":
 		_qa_defense()
+		return
+	if scenario == "modes":
+		_qa_modes()
 		return
 	if scenario == "tally" or scenario == "draft":
 		_qa_tally_and_draft(scenario == "draft")
@@ -385,6 +416,20 @@ func _qa_tally_and_draft(draft: bool) -> void:
 		Catalog.upgrade(&"overclock")]
 	s.draft.current = offer
 	run.draft_changed.emit(offer)
+
+
+## S3.5 run-over screen: GAME OVER with the mode buttons (DEPLOY, DAILY STRIKE official, ENDLESS
+## locked), the records line and a NEW RECORD flare.
+func _qa_modes() -> void:
+	SaveStore.game = SaveGame.new()
+	run.auto_step = false
+	run.start_run(QA_SEED, [] as Array[SimSpawn], 6)
+	fx.clear()
+	run.sim.score = 48210
+	for c: int in Catalog.CITY_XS.size():
+		run.sim.strike_city(c)
+	run.advance_ticks(1 + roundi(Catalog.RETRY_DELAY_SECONDS / BattleSim.DT))
+	fx.clear()
 
 
 func _qa_place(s: BattleSim, def: EnemyDef, at: Vector2, kind: SimEnemy.TargetKind, index: int, aux: float,

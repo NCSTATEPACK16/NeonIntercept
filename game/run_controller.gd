@@ -11,6 +11,8 @@ signal sim_events(events: Array[SimEvent])
 signal draft_changed(offer: Array[UpgradeDef])
 ## The player took card `index` (already applied to the sim's Modifiers).
 signal upgrade_picked(def: UpgradeDef, index: int)
+## The run ended (GAME_OVER or VICTORY): Main records it.
+signal run_finished(victory: bool)
 
 enum State { TITLE, WAVE_INTRO, PLAYING, WAVE_CLEAR, TALLY, DRAFT, GAME_OVER, VICTORY }
 
@@ -21,6 +23,7 @@ const RESTART_SEED_STRIDE := 7919
 var sim: BattleSim
 var selector: BatterySelector = BatterySelector.new()
 var state: State = State.TITLE
+var mode: RunModes.Mode = RunModes.Mode.RUN
 var paused: bool = false
 var time_scale: float = 1.0
 ## Tests turn this off and call advance_ticks() themselves.
@@ -40,7 +43,9 @@ var _fired: int = 0
 ## Starts a run. With a scripted `first_plan` (tests) the first wave starts at once and later waves
 ## are empty; otherwise every wave is planned by the WaveDirector and opens with WAVE_INTRO.
 ## `first_wave` > 1 starts mid-run (tests, QA).
-func start_run(seed_value: int, first_plan: Array[SimSpawn] = [], first_wave: int = 1) -> void:
+func start_run(seed_value: int, first_plan: Array[SimSpawn] = [], first_wave: int = 1,
+		run_mode: RunModes.Mode = RunModes.Mode.RUN) -> void:
+	mode = run_mode
 	sim = BattleSim.new(seed_value)
 	selector.set_auto()
 	paused = false
@@ -57,9 +62,12 @@ func start_run(seed_value: int, first_plan: Array[SimSpawn] = [], first_wave: in
 	_sync_shots()
 
 
+## Retry in the same mode: a new seed, except the Daily Strike, which replays the day's seed.
 func restart() -> void:
 	var next_seed := (sim.run_seed + RESTART_SEED_STRIDE) if sim != null else RESTART_SEED_STRIDE
-	start_run(next_seed)
+	if mode == RunModes.Mode.DAILY and sim != null:
+		next_seed = sim.run_seed
+	start_run(next_seed, [] as Array[SimSpawn], 1, mode)
 
 
 func shots_fired() -> int:
@@ -140,7 +148,7 @@ func _advance_flow() -> void:
 				_set_state(State.TALLY)
 		State.TALLY:
 			if state_ticks >= _ticks(Catalog.TALLY_SECONDS):
-				if wave_number >= Catalog.RUN_WAVES:
+				if RunModes.has_last_wave(mode) and wave_number >= Catalog.RUN_WAVES:
 					_set_state(State.VICTORY)
 				else:
 					_open_draft()
@@ -212,6 +220,8 @@ func _set_state(new_state: State) -> void:
 	state_ticks = 0
 	WebHooks.set_state(hook_state(new_state))
 	state_changed.emit(new_state)
+	if new_state == State.GAME_OVER or new_state == State.VICTORY:
+		run_finished.emit(new_state == State.VICTORY)
 
 
 func _sync_shots() -> void:

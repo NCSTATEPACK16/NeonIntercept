@@ -2,18 +2,18 @@
 _Rolling handoff note. Rewrite the sections each turn and keep it under 120 lines. History lives in `git log` and `docs/DECISIONS.md`._
 
 ## Now
-- Session: S3 (COMMAND DOCTRINE), 4/6 milestones done
-- Turn: 4
-- Active milestone: S3.5 Modes (Endless, Daily Strike) + SaveStore persistence
-- Last verify: NEON_VERIFY PASS session=S3 gates=G0..G8 skipped=none (131 tests + gauntlet 20 seeds × 3 skills)
+- Session: S3 (COMMAND DOCTRINE), 5/6 milestones done
+- Turn: 5
+- Active milestone: S3.6 Balance pass 1 (draft policy, gauntlet with drafts, tuning, BALANCE.md)
+- Last verify: NEON_VERIFY PASS session=S3 gates=G0..G8 skipped=none (tests + gauntlet 20 seeds × 3 skills)
 - Host: cloud (S1–S4, `NeonIntercept` environment) · Mac (S5)
 - Branch: s3-command-doctrine (cut from origin/main, which has S1+S2 merged; pushed, upstream set)
 - Godot: 4.7.2-stable (cloud setup script pin)
 - Machine: Linux x86_64 · Godot 4.7.2.stable.official.ed1daf0bf · node v22.23.5 · Xvfb :99 (llvmpipe)
 
 ## Next
-1. S3.5: SaveStore autoload (user://neon_save.json v1, tmp+rename, .bak, migration, history 20, settings), records, Endless unlock, Daily Strike (UTC date seed, official vs practice), minimal mode buttons; tests incl. v0 fixture migration.
-2. S3.6 balance: AutoPilot.choose_card/wants_reroll heuristics per skill (stubs return 0/false now), gauntlet with drafts, tune WaveDirector/speeds, BALANCE.md.
+1. S3.6 balance: AutoPilot.choose_card/wants_reroll heuristics per skill (stubs return 0/false now), gauntlet with drafts → telemetry, tune WaveDirector/speeds toward DESIGN §17, BALANCE.md before/after. With card-0 picks all three skills won 20/20 (far too easy).
+- S3.5 built: `SaveGame` (platform/save_game.gd, pure + path-injected: v1 schema, tmp-write + verify + .bak + rename, v0 migration, newer-version rejection, per-key sanitise, history cap 20, settings, records, Endless unlock, Daily official/practice) and the `SaveStore` autoload (D028; tests + G7 use throwaway save paths). `RunModes` (RUN / ENDLESS / DAILY; daily seed `("NEON-"+date).hash() & 0x7FFFFFFF`). RunController `mode`, `run_finished`; Endless never reaches VICTORY; Daily retry keeps the seed. `ModePanel` (DEPLOY / DAILY STRIKE / ENDLESS buttons on the run-over screen, locked Endless dimmed, non-persistent-storage note), Main.start_mode + _tap hit test. HUD wave text per mode. QA `modes`. Tests: test_save_store.gd, test_modes.gd.
 - S3.4 built: RunController DRAFT waits (`pick(i)`, `reroll()`, signals `draft_changed`, `upgrade_picked`; `_open_draft` after TALLY). UI built in code: `UpgradeIcon` (per-tag vector icons, pips, roman), `DraftCard` (320×440), `DraftScreen` (title, 3 cards, REROLL ≥ 88 px, fly-to-strip tween; `hit()` used by Main._tap so taps keep the touch-first rules), `TallyPanel` (staggered count-up), `UpgradeStrip` (under the score). build_scenes adds UpgradeStrip/TallyPanel/DraftScreen to the HUD layer. Main: draft keys 1/2/3/R. BotDriver records `picks` (tick, index | REROLL) and `replay()` re-applies them. Tests: test_run_flow +2 (wave1 → touch card → Wider Warheads live in wave 2 → GAME_OVER; reroll button + keys), test_core_loop picks in DRAFT. Removed `DRAFT_PLACEHOLDER_SECONDS`.
 - S3.3 built: `SimCity.shield` (recharged at wave start; `strike_city` absorbs), CIWS `_advance_turrets` + `turret_cooldowns` + `turret_mount(k)`, chain arcs (`ArcRequest` queue → `_resolve_arcs` at tick end, family-wide `_family_enemy_hits`), `direct_hit()`, Proximity Fuzes in `_advance_interceptors` (`_fuze_trips`), EMP Hardening (`apply_emp` → EMP_BLOCKED; drone burst in `_on_kill`), Radar (`SimEnemy.revealed` set at spawn + on apply), Rebuild `rebuilt_tick`. Events SHIELD_ABSORB, CIWS_SHOT, ARC, FUZED, EMP_BLOCKED (`SimEvent.from_pos`). View: domes, rise animation, turrets, tracers, arc bolts, radar dots; `FxLayer.age_scale`. QA `defense`. Tests: test_defense_upgrades.gd (7).
 - S3.2 built: `BattleSim.detonate()` (interceptor blast + Cluster Flak bomblets via `scheduled` explosions with `due_tick` + Cryo slow), `rail_sides(n)` (Overcharge: straight middle warhead), `SimEnemy.slow_ticks/slow_mult` (motion dt scaled), event CRYO. View: frost rime on slowed enemies, bomblet tethers, cryo ring pulse; Palette CRYO/SHIELD/ARC/TRACER/RADAR. QA scenario `arsenal`. Tests: test_weapon_upgrades.gd (9).
@@ -31,6 +31,7 @@ _Rolling handoff note. Rewrite the sections each turn and keep it under 120 line
 - MCP (godot-mcp-runtime) works in the cloud: run_project → simulate_input mouse click → take_screenshot → stop_project all OK; project.godot left clean.
 
 ## Visual QA verdicts (latest)
+- S3.5 `build/qa/modes.png`: GAME OVER with DEPLOY / DAILY STRIKE / ENDLESS buttons (320×96, ≥ 88 px) centred under the result, ENDLESS dimmed with a lock note until a win, records line (HIGH SCORE / BEST WAVE). Readable; BEST WAVE reads 0 only because the QA run is staged at wave 0.
 - S3.4 `build/qa/draft.png`: "CHOOSE AN UPGRADE", three 320×440 cards with grey (Common, "II" + pips 2 of 3), cyan (Uncommon) and red (TRADE-OFF) frames; per-tag icons (flak burst, plasma swirl, economy magazine) read at a glance; real numbers in the text; REROLL (1) · R button; dimmed battlefield behind; HUD strip shows 3 owned upgrade tiles under the score. `build/qa/tally.png`: amber PERFECT banner, CITIES/AMMO/PERFECT/TOTAL lines with right-aligned values and a rule above TOTAL. Both clean; fonts are the fallback until S4's VectorFont.
 - S3.3 `build/qa/defense.png`: hex-latticed blue domes on 4 cities read clearly; rebuilt city mid-rise (half-height bright outline, no windows yet) next to rubble; CIWS turret tracer from the x 620 mount to a kill flash; a jagged white arc bolt between two kills with a DOUBLE label; Overwatch radar dotted green predicted paths on 4 ICBMs. Turrets are small (fine for now; S4 polish). First capture caught the rise at 3 ticks (a flat line): rebuild moved earlier.
 - S3.2 `build/qa/arsenal.png`: Wider Warheads ×2 + Afterburn Plasma cloud (~221 px) dominates the centre and reads as clearly upgraded; the Flak blast shows its 3 bomblets on a tethered ring; icy hexagonal rime with spokes on the 2 enemies inside cryo reach; 3 white Overcharge trails converge on one target cross. All readable. The overlapping Flak + bomblet cores wash toward white (fine; S4 shaders).
