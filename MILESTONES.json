@@ -196,8 +196,10 @@
         {
           "id": "S3.6",
           "title": "Balance pass 1 (bot drafts) + BALANCE.md",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T05:02Z after: NEON_VERIFY PASS session=S3 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=106s"
+          ]
         }
       ],
       "branch": "s3-command-doctrine",

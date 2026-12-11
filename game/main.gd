@@ -13,8 +13,8 @@ const QA_SEED := 77
 const QA_ENGAGE_Y := 300.0
 ## Chaos frame: wave 12; the bot holds fire while the salvos stack up, then engages until the freeze.
 const QA_CHAOS_WAVE := 12
-const QA_CHAOS_HOLD_SECONDS := 12.0
-const QA_CHAOS_SECONDS := 12.6
+const QA_CHAOS_HOLD_SECONDS := 4.4
+const QA_CHAOS_SECONDS := 5.0
 
 @onready var run: RunController = %RunController
 @onready var camera: Camera2D = %Camera

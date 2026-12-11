@@ -149,3 +149,62 @@ func test_no_resupply_on_regular_waves() -> void:
 	sim.batteries[FLAK].ammo = 0
 	sim.run_ticks(roundi(Catalog.BOSS_RESUPPLY_SECONDS / BattleSim.DT) * 3)
 	expect_eq(sim.batteries[FLAK].ammo, 0, "no boss, no resupply")
+
+
+# ---------------------------------------------------------------- drafting (S3.6)
+
+func _offer(ids: Array[StringName]) -> Array[UpgradeDef]:
+	var out: Array[UpgradeDef] = []
+	for id: StringName in ids:
+		out.append(Catalog.upgrade(id))
+	return out
+
+
+func test_draft_styles_follow_skill() -> void:
+	expect_eq(Catalog.bot_skill(&"novice").draft_style, BotSkillDef.DraftStyle.FIRST, "novice picks blind")
+	expect_eq(Catalog.bot_skill(&"veteran").draft_style, BotSkillDef.DraftStyle.STATS, "veteran trusts the numbers")
+	expect_eq(Catalog.bot_skill(&"ace").draft_style, BotSkillDef.DraftStyle.EXPERT, "ace drafts expertly")
+	for table: Dictionary in [Catalog.BOT_CARD_VALUES_STATS, Catalog.BOT_CARD_VALUES_EXPERT]:
+		for id: StringName in table.keys():
+			expect_true(Catalog.upgrade(id) != null, "card value %s names a real upgrade" % id)
+		expect_eq(table.size(), Catalog.upgrades().size(), "every upgrade has a bot value")
+
+
+func test_choose_card_by_style() -> void:
+	var sim := BattleSim.new(11)
+	var offer := _offer([&"hot_propellant", &"overwatch_radar", &"deep_magazines"])
+	expect_eq(_bot(&"novice").choose_card(sim, offer), 0, "novice takes the left-most card")
+	expect_eq(_bot(&"veteran").choose_card(sim, offer), 2, "veteran takes Deep Magazines")
+	expect_eq(_bot(&"ace").choose_card(sim, offer), 2, "ace takes Deep Magazines")
+	var systems := _offer([&"deep_magazines", &"ciws_turret", &"hot_propellant"])
+	expect_eq(_bot(&"veteran").choose_card(sim, systems), 0, "veteran prefers ammo to a turret")
+	expect_eq(_bot(&"ace").choose_card(sim, systems), 1, "ace takes the ammo-free CIWS")
+	var empty: Array[UpgradeDef] = []
+	expect_eq(_bot(&"ace").choose_card(sim, empty), -1, "an empty offer has no pick")
+
+
+func test_rebuild_value_grows_with_losses() -> void:
+	var sim := BattleSim.new(11)
+	var offer := _offer([&"rebuild_city", &"rapid_loaders", &"hot_propellant"])
+	var vet := _bot(&"veteran")
+	expect_eq(vet.choose_card(sim, offer), 1, "no city down: Rapid Loaders over Rebuild")
+	sim.cities[0].alive = false
+	sim.cities[1].alive = false
+	expect_eq(vet.choose_card(sim, offer), 0, "two cities down: Rebuild first")
+
+
+func test_ace_discounts_stacks_and_rerolls_weak_offers() -> void:
+	var sim := BattleSim.new(11)
+	var ace := _bot(&"ace")
+	var offer := _offer([&"wide_warheads", &"cluster_flak", &"hot_propellant"])
+	expect_eq(ace.choose_card(sim, offer), 0, "fresh: Wider Warheads (8) over Cluster Flak (7)")
+	sim.apply_upgrade(Catalog.upgrade(&"wide_warheads"))
+	sim.apply_upgrade(Catalog.upgrade(&"wide_warheads"))
+	expect_eq(ace.choose_card(sim, offer), 1, "two stacks owned: Cluster Flak wins")
+	var weak := _offer([&"overwatch_radar", &"hot_propellant", &"proximity_fuzes"])
+	sim.open_draft()
+	expect_true(ace.wants_reroll(sim, weak), "the ace rerolls a weak offer")
+	expect_false(ace.wants_reroll(sim, offer), "but keeps a good one")
+	expect_false(_bot(&"veteran").wants_reroll(sim, weak), "the veteran never rerolls")
+	sim.draft.rerolls_left = 0
+	expect_false(ace.wants_reroll(sim, weak), "no reroll left: no reroll")

@@ -188,11 +188,37 @@ func _prune(sim: BattleSim) -> void:
 
 # ---------------------------------------------------------------- drafting (DESIGN §17)
 
-## Which card to take (index into `offer`).
-func choose_card(_sim: BattleSim, offer: Array[UpgradeDef]) -> int:
-	return 0 if not offer.is_empty() else -1
+## Which card to take (index into `offer`), or -1 for an empty offer.
+func choose_card(sim: BattleSim, offer: Array[UpgradeDef]) -> int:
+	var best := -1
+	var best_score := -INF
+	for i: int in offer.size():
+		var s := card_score(sim, offer[i])
+		if s > best_score:
+			best_score = s
+			best = i
+	return best
 
 
-## Whether to spend the run's one reroll on `offer`.
-func wants_reroll(_sim: BattleSim, _offer: Array[UpgradeDef]) -> bool:
-	return false
+## How much this skill wants `card` right now (higher is better).
+func card_score(sim: BattleSim, card: UpgradeDef) -> float:
+	if skill.draft_style == BotSkillDef.DraftStyle.FIRST:
+		return 0.0
+	var table := Catalog.BOT_CARD_VALUES_EXPERT if skill.draft_style == BotSkillDef.DraftStyle.EXPERT \
+		else Catalog.BOT_CARD_VALUES_STATS
+	var value := float(table.get(card.id, 0.0))
+	if Draft.is_rebuild(card):
+		value += Catalog.BOT_REBUILD_VALUE_PER_CITY * float(sim.cities_down())
+	if skill.draft_style == BotSkillDef.DraftStyle.EXPERT:
+		value *= maxf(0.0, 1.0 - Catalog.BOT_STACK_DISCOUNT * float(sim.mods.stacks_of(card.id)))
+	return value
+
+
+## Whether to spend the run's one reroll on `offer` (EXPERT only, when nothing on it is worth much).
+func wants_reroll(sim: BattleSim, offer: Array[UpgradeDef]) -> bool:
+	if skill.draft_style != BotSkillDef.DraftStyle.EXPERT or offer.is_empty() or not sim.draft.can_reroll():
+		return false
+	var best := -INF
+	for card: UpgradeDef in offer:
+		best = maxf(best, card_score(sim, card))
+	return best < Catalog.BOT_REROLL_BELOW

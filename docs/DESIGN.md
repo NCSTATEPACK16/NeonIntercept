@@ -85,7 +85,7 @@ A neon-vector arcade missile-defense game for iPad, iPhone and the browser, in t
 
 ## 6. Enemies
 
-Speeds are for wave 1 and scale `×(1 + 0.06·(wave−1))`, capped ×1.8 (endless).
+Table speeds are base values. In a run they scale `×(2.6 + 0.10·(wave−1))` (W1 ×2.6, W15 ×4.0), capped ×6.0 (endless). S3.6 balance, D029: the S2 values (×(1 + 0.06·(wave−1)), cap ×1.8) left every bot winning every run once drafts existed.
 
 | Enemy | Unlock | HP | Radius | Speed | Path | Targets | Points | Read |
 |---|---|---|---|---|---|---|---|---|
@@ -107,13 +107,13 @@ Speeds are for wave 1 and scale `×(1 + 0.06·(wave−1))`, capped ×1.8 (endles
 - **Run = 15 waves** (D020). Flow per wave: `WAVE_INTRO (1.5 s) → COMBAT → WAVE_CLEAR → TALLY → DRAFT` (waves 1–14) → next wave. Wave 15 ends in **VICTORY**. Timings: WAVE_CLEAR banner 1.0 s, TALLY 2.0 s (the tally lines count up in turn, 0.35 s each, 0.3 s apart). DRAFT waits for the player's pick (S3.4). Shots are refused during TALLY and DRAFT. The wave (and the battery reload) starts when COMBAT starts.
 - **Boss slots:** W5 Siege Lancer, W10 Swarm Mothership, W15 Orbital Carrier. On a boss wave the escorts use **60 %** of `B(w)`, and the wave is clear only after the boss dies.
 - **Game over** when all 6 cities are destroyed (batteries alone don't keep you alive).
-- **Threat budget** `B(w) = 8 + 4w` (W1 = 12 … W15 = 68; boss waves use 60 % of it for escorts). Costs: ICBM 1, MIRV 3, EMP 2, Stealth 2, Bunker 3. At least 50 % of the budget is ICBMs in waves 2–4.
+- **Threat budget** `B(w) = 14 + 10w` (W1 = 24 … W15 = 164; boss waves use 60 % of it for escorts; S3.6 balance, D030, was `8 + 4w`). Costs: ICBM 1, MIRV 3, EMP 2, Stealth 2, Bunker 3. At least 50 % of the budget is ICBMs in waves 2–4.
 - **Pacing:** salvos of 2–5 spawns. The gap between salvos goes `3.0 s → 1.4 s` linearly from W1 to W15. The last 20 % of the budget lands as one "final push" salvo. A short lull (≥2 s) precedes it.
 - **Mix (S2.1 starting values):** the director first buys an ICBM floor (50 % of the escort budget in waves 1–4, 30 % from wave 5), then spends the rest by weighted picks among affordable unlocked enemies: ICBM 4.0, MIRV 1.6, EMP 1.4, Stealth 1.4, Bunker 1.2. The spawn order is shuffled. Salvo spawns are 0.35 s apart; the final push's are 0.25 s apart, after a lull of the salvo gap + 2.0 s. The first salvo starts 0.5 s into the wave. Bunker Buster wobble period: 2.4 s.
 - A wave is clear when everything has spawned and no enemies or interceptors remain.
 - **WaveDirector** turns `(run_seed, wave, modifiers)` into a `WaveDef` (spawn list with tick, type, x, target). It's fully deterministic: the same seed gives the same list.
 - **Endless** (unlocked by the first victory): waves 16+ continue `B(w)` and speed scaling. Bosses repeat on the same 15-wave pattern (wave mod 15 = 5 → Lancer, 10 → Mothership, 0 → Carrier) with boss HP ×(1 + 0.5·cycle), where cycle = ⌊(wave−1)/15⌋. Score is the only goal.
-- **Daily Strike:** seed = `hash("NEON-" + YYYY-MM-DD UTC)`. (kept positive: `& 0x7FFFFFFF`; a retry replays the same seed as practice) Waves *and* draft offers are seeded, so everyone faces the same run. The first completed attempt of the day is "official" and recorded. Later attempts are practice.
+- **Daily Strike:** seed = `hash("NEON-" + YYYY-MM-DD UTC) & 0x7FFFFFFF` (kept positive; a retry replays the same seed as practice). Waves *and* draft offers are seeded, so everyone faces the same run. The first completed attempt of the day is "official" and recorded. Later attempts are practice.
 
 ## 8. Scoring & combos
 
@@ -281,6 +281,8 @@ Atomic write (tmp + rename). Keep the last good copy as `neon_save.bak.json`. A 
 | Ace | 0.12 s | 4 px | Lead prediction, battery specialisation, good drafts | Win rate **60–85 %** |
 
 **Battery choice (S2.7):** AUTO = the sim's rule. *Sensible* (Veteran) = AUTO, but Plasma when ≥ 2 other enemies sit inside its cloud, and Twin-Rail instead of Flak for armour. *Specialist* (Ace) = Plasma for bosses and for a target with ≥ 1 other enemy in the cloud, Twin-Rail for armour and Stealth, Flak otherwise. Any choice falls back to AUTO when the wanted battery isn't ready. The Novice ignores Stealth Gliders while they're hidden. Every bot fires at a boss only if it is damageable from the blast's first contact through the end of its growth. Telemetry: `docs/BALANCE.md`.
+
+**Drafting (S3.6, D031):** the Novice takes the left-most card (an uninformed pick) and never rerolls. The Veteran scores cards by their raw numbers (ammo and blast size first). The Ace scores them by what wins runs (ammo-free defence such as CIWS, arcs and shields next to ammo and blast size), discounts stacks it already owns by 15 % each and rerolls an offer whose best card scores under 6. Both scoring styles add 3 to Rebuild City per destroyed city. Values live in `Catalog.BOT_CARD_VALUES_*`.
 
 No single wave may cost the Veteran more than 3 cities on average (spike check), boss waves included. (Targets rescaled for the 15-wave run, D020.) Tune WaveDirector and enemy speeds first. Don't nerf upgrades to hit targets.
 

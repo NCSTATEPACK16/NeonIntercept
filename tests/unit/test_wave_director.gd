@@ -10,12 +10,12 @@ func _spent(def: WaveDef) -> int:
 
 
 func test_budget_per_wave() -> void:
-	expect_eq(Catalog.wave_budget(1), 12, "B(1)")
-	expect_eq(Catalog.wave_budget(15), 68, "B(15)")
+	expect_eq(Catalog.wave_budget(1), 24, "B(1)")
+	expect_eq(Catalog.wave_budget(15), 164, "B(15)")
 	for wave: int in range(1, 16):
 		for s: int in SEEDS:
 			var def := WaveDirector.build(s, wave)
-			expect_eq(def.budget, 8 + 4 * wave, "B(%d)" % wave)
+			expect_eq(def.budget, 14 + 10 * wave, "B(%d)" % wave)
 			var escort := def.budget
 			if def.boss != null:
 				escort = floori(float(def.budget) * 0.6)
@@ -108,13 +108,13 @@ func test_pacing_salvos_and_final_push() -> void:
 
 func test_speed_scaling_applies_to_spawns() -> void:
 	var def := WaveDirector.build(7, 6)
-	expect_near(def.speed_scale, 1.3, 0.0001, "W6 speed x1.30")
+	expect_near(def.speed_scale, 3.1, 0.0001, "W6 speed x3.10")
 	var sim := BattleSim.new(7)
 	sim.start_wave_def(def)
 	sim.run_ticks(def.spawns[0].tick + 1)
 	expect_true(not sim.enemies.is_empty(), "first spawn arrived")
 	var e := sim.enemies[0]
-	expect_near(e.speed, e.def.speed * 1.3, 0.001, "enemy speed scaled")
+	expect_near(e.speed, e.def.speed * 3.1, 0.001, "enemy speed scaled")
 
 
 func test_wave_clear_detection() -> void:

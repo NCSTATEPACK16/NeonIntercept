@@ -175,13 +175,11 @@ func test_wave1_draft_touch_upgrade_wave2_then_game_over() -> void:
 	_hooks = PackedStringArray()
 	run.start_run(seed_value)
 	var guard := 0
-	# Wave 1 by injected commands: fire a Flak shot at every threat once it is low enough.
-	var shot_at: Dictionary = {}
+	# Wave 1 by injected commands: the ace AutoPilot's FireCommands (lead-predicted shots).
+	var gunner := AutoPilot.new(seed_value, Catalog.bot_skill(&"ace"))
 	while run.state != RunController.State.WAVE_CLEAR and guard < 60 * 60:
-		for e: SimEnemy in run.sim.enemies:
-			if e.pos.y > 300.0 and not shot_at.has(e.id):
-				shot_at[e.id] = true
-				run.sim.queue_command(FireCommand.new(run.sim.tick, FireCommand.AUTO, e.predict(30, BattleSim.DT)))
+		for c: FireCommand in gunner.think(run.sim):
+			run.sim.queue_command(c)
 		run.advance_ticks(1)
 		guard += 1
 	expect_eq(run.state, RunController.State.WAVE_CLEAR, "wave 1 cleared")

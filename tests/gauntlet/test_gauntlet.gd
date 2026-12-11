@@ -15,7 +15,7 @@ func _seed_count() -> int:
 
 
 func test_bot_plays_full_runs() -> void:
-	var rows := PackedStringArray(["seed,skill,wave_reached,victory,ticks,score,cities_left,cities_lost_per_wave,shots,accuracy,replay_ok"])
+	var rows := PackedStringArray(["seed,skill,wave_reached,victory,ticks,score,cities_left,cities_lost_per_wave,shots,accuracy,replay_ok,upgrades"])
 	var limit := TICKS_PER_WAVE * Catalog.RUN_WAVES
 	var completed := 0
 	var best_wave := 0
@@ -42,9 +42,10 @@ func test_bot_plays_full_runs() -> void:
 			var replayed := BotDriver.replay(seed_value, driver.commands, driver.ticks, driver.picks)
 			expect_eq(replayed, h, "seed %d replays to the same state_hash" % seed_value)
 			var s := driver.run.sim
-			rows.append("%d,%s,%d,%s,%d,%d,%d,%s,%d,%.3f,%s" % [seed_value, skill, driver.wave_reached(),
+			rows.append("%d,%s,%d,%s,%d,%d,%d,%s,%d,%.3f,%s,%s" % [seed_value, skill, driver.wave_reached(),
 				driver.run.state == RunController.State.VICTORY, driver.ticks, s.score, s.cities_alive(),
-				" ".join(driver.cities_lost_per_wave()), s.stats.shots, s.stats.accuracy(), replayed == h])
+				" ".join(driver.cities_lost_per_wave()), s.stats.shots, s.stats.accuracy(), replayed == h,
+				" ".join(_upgrade_ids(s))])
 			driver.dispose()
 	expect_true(completed >= 1, "at least one full run completes")
 	expect_true(best_wave >= 5, "the bot reaches W5 (Siege Lancer) on at least one seed")
@@ -55,6 +56,13 @@ func test_bot_plays_full_runs() -> void:
 	expect_true(int(wave_sum[&"ace"]) >= int(wave_sum[&"novice"]),
 		"ace gets at least as far as novice on average (%d vs %d waves)" % [wave_sum[&"ace"], wave_sum[&"novice"]])
 	_write_csv(rows)
+
+
+func _upgrade_ids(s: BattleSim) -> PackedStringArray:
+	var out := PackedStringArray()
+	for d: UpgradeDef in s.mods.stack_list:
+		out.append(String(d.id))
+	return out
 
 
 func _write_csv(rows: PackedStringArray) -> void:

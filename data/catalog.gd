@@ -36,10 +36,13 @@ const IMPACT_HOLD := 0.10
 const IMPACT_FADE := 0.45
 
 # ---------------------------------------------------------------- waves (DESIGN §6/§7)
-const SPEED_SCALE_PER_WAVE := 0.06
-const SPEED_SCALE_CAP := 1.8
-const BUDGET_BASE := 8
-const BUDGET_PER_WAVE := 4
+## Enemy speed ×(2.6 + 0.10·(wave−1)), capped ×6.0 for endless (DESIGN §6, D029).
+const SPEED_SCALE_BASE := 2.6
+const SPEED_SCALE_PER_WAVE := 0.10
+const SPEED_SCALE_CAP := 6.0
+## Wave budget B(w) = 14 + 10w (DESIGN §7, D030).
+const BUDGET_BASE := 14
+const BUDGET_PER_WAVE := 10
 const SALVO_MIN := 2
 const SALVO_MAX := 5
 const SALVO_GAP_FIRST := 3.0
@@ -247,7 +250,7 @@ static func is_boss_wave(wave: int) -> bool:
 
 
 static func enemy_speed_scale(wave: int) -> float:
-	return minf(1.0 + SPEED_SCALE_PER_WAVE * float(maxi(wave, 1) - 1), SPEED_SCALE_CAP)
+	return minf(SPEED_SCALE_BASE + SPEED_SCALE_PER_WAVE * float(maxi(wave, 1) - 1), SPEED_SCALE_CAP)
 
 
 ## Score multiplier m = 1 + 0.1·(wave − 1).
@@ -266,6 +269,28 @@ static func salvo_gap(wave: int) -> float:
 
 # ---------------------------------------------------------------- AutoPilot (DESIGN §17)
 const BOT_SKILLS: Array[StringName] = [&"novice", &"veteran", &"ace"]
+## Bot draft heuristics (DESIGN §17, S3.6): the value of each card per draft style.
+## STATS (Veteran) trusts the big numbers: ammo and blast size first.
+const BOT_CARD_VALUES_STATS: Dictionary = {
+	&"deep_magazines": 9.0, &"wide_warheads": 8.0, &"overclock": 7.0, &"cluster_flak": 7.0,
+	&"rapid_loaders": 6.0, &"rail_overcharge": 6.0, &"plasma_afterburn": 5.0, &"hot_propellant": 5.0,
+	&"city_shields": 6.0, &"ciws_turret": 6.0, &"chain_arcs": 5.0, &"proximity_fuzes": 4.0,
+	&"cryo_shells": 4.0, &"emp_hardening": 3.0, &"overwatch_radar": 3.0, &"rebuild_city": 2.0,
+}
+## EXPERT (Ace) values what the S3.6 gauntlet showed wins runs: defence that costs no ammo
+## (CIWS, arcs, shields) next to ammo and blast size.
+const BOT_CARD_VALUES_EXPERT: Dictionary = {
+	&"ciws_turret": 10.0, &"deep_magazines": 9.0, &"chain_arcs": 8.0, &"wide_warheads": 8.0,
+	&"city_shields": 7.0, &"cluster_flak": 7.0, &"emp_hardening": 6.0, &"plasma_afterburn": 6.0,
+	&"overwatch_radar": 5.0, &"overclock": 5.0, &"rapid_loaders": 5.0, &"cryo_shells": 4.0,
+	&"proximity_fuzes": 4.0, &"rail_overcharge": 4.0, &"hot_propellant": 3.0, &"rebuild_city": 2.0,
+}
+## Rebuild City gains this much value per destroyed city.
+const BOT_REBUILD_VALUE_PER_CITY := 3.0
+## EXPERT: each stack already owned lowers a card's value by this share (diminishing returns).
+const BOT_STACK_DISCOUNT := 0.15
+## EXPERT: rerolls when the best card on offer is worth less than this.
+const BOT_REROLL_BELOW := 6.0
 
 
 static func bot_skill(id: StringName) -> BotSkillDef:
@@ -279,12 +304,14 @@ static func bot_skill(id: StringName) -> BotSkillDef:
 			d.priority = BotSkillDef.Priority.NEAREST
 			d.battery_choice = BotSkillDef.BatteryChoice.AUTO
 			d.tracks_hidden = false
+			d.draft_style = BotSkillDef.DraftStyle.FIRST
 		&"ace":
 			d.reaction = 0.12
 			d.aim_sigma = 4.0
 			d.lead_factor = 1.0
 			d.priority = BotSkillDef.Priority.TIME_TO_IMPACT
 			d.battery_choice = BotSkillDef.BatteryChoice.SPECIALIST
+			d.draft_style = BotSkillDef.DraftStyle.EXPERT
 		_:
 			d.id = &"veteran"
 			d.reaction = 0.25
@@ -292,6 +319,7 @@ static func bot_skill(id: StringName) -> BotSkillDef:
 			d.lead_factor = 1.0
 			d.priority = BotSkillDef.Priority.TIME_TO_IMPACT
 			d.battery_choice = BotSkillDef.BatteryChoice.SENSIBLE
+			d.draft_style = BotSkillDef.DraftStyle.STATS
 	return d
 
 
