@@ -3,7 +3,7 @@ _Rolling handoff note. Rewrite the sections each turn and keep it under 120 line
 
 ## Now
 - Session: S3 (COMMAND DOCTRINE), 6/6 milestones done: session complete, awaiting the human checkpoint
-- Turn: 6
+- Turn: 7
 - Active milestone: none (S3 done; next session S4 after Bradner Team merges s3-command-doctrine)
 - Last verify: NEON_VERIFY PASS session=S3 gates=G0..G8 skipped=none (146 tests + gauntlet 20 seeds × 3 skills)
 - Host: cloud (S1–S4, `NeonIntercept` environment) · Mac (S5)
