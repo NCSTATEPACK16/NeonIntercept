@@ -25,6 +25,7 @@ const AFTERGLOW_SCRIPT := "res://view/afterglow.gd"
 const SHOCKWAVE_SCRIPT := "res://view/shockwave_post.gd"
 const CRT_SCRIPT := "res://view/crt_post.gd"
 const FEEL_SCRIPT := "res://game/game_feel.gd"
+const SFX_SCRIPT := "res://audio/sfx_director.gd"
 ## Canvas visibility bits (must match Afterglow.FX_BIT / FADE_BIT): a node renders in a viewport
 ## only if it and all its parents share a bit with that viewport's cull mask.
 const VIS_DEFAULT := 1
@@ -68,6 +69,10 @@ func _build_main() -> void:
 	feel.name = "GameFeel"
 	feel.set_script(load(FEEL_SCRIPT))
 	_add_unique(root, feel)
+	var sfx := Node.new()
+	sfx.name = "SfxDirector"
+	sfx.set_script(load(SFX_SCRIPT))
+	_add_unique(root, sfx)
 	var world := Node2D.new()
 	world.name = "World"
 	world.visibility_layer = VIS_DEFAULT | VIS_FX | VIS_FADE

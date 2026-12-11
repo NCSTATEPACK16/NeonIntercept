@@ -54,6 +54,7 @@ const QA_CITY_HIT_INTO := 0.3
 @onready var sparks: SparkPool = %Sparks
 @onready var entities: EntityLayer = %Entities
 @onready var structures: StructuresLayer = %Structures
+@onready var sfx: SfxDirector = %SfxDirector
 
 var layers: Array[ViewLayer] = []
 var autotest: bool = false
@@ -85,6 +86,8 @@ func _ready() -> void:
 	run.sim_events.connect(sparks.on_events)
 	feel.bind(run, camera)
 	run.sim_events.connect(feel.on_events)
+	sfx.bind(run)
+	run.sim_events.connect(sfx.on_events)
 	get_viewport().size_changed.connect(refresh_layout)
 	refresh_layout()
 	run.start_run(_pick_seed())
@@ -232,9 +235,14 @@ func _draft_key(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"arm_rail"):
 		run.pick(2)
 	elif event.is_action_pressed(&"restart"):
-		run.reroll()
+		_reroll()
 	elif event.is_action_pressed(&"pause"):
 		run.set_paused(not run.paused)
+
+
+func _reroll() -> void:
+	if run.reroll():
+		sfx.play(&"reroll")
 
 
 func _tap(screen_position: Vector2) -> void:
@@ -242,13 +250,14 @@ func _tap(screen_position: Vector2) -> void:
 		# The HUD canvas layer has no transform: screen (viewport) coordinates are its coordinates.
 		var target := draft_screen.hit(screen_position)
 		if target == DraftScreen.HIT_REROLL:
-			run.reroll()
+			_reroll()
 		elif target >= 0:
 			run.pick(target)
 		return
 	if run.is_run_over():
 		var picked := mode_panel.hit(screen_position)
 		if picked >= 0:
+			sfx.play(&"ui_tap")
 			start_mode(picked as RunModes.Mode)
 			return
 	var world := get_canvas_transform().affine_inverse() * screen_position
