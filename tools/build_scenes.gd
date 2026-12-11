@@ -12,17 +12,19 @@ const HUD_SCRIPT := "res://ui/hud.gd"
 ## AfterglowFade sits just below Fx and only draws into the afterglow buffer (S4.1).
 ## FxEcho is a mirror of Fx drawn only into the afterglow buffer.
 ## Plasma draws the Plasma Nova fireballs (shader) under Fx's crisp rims (S4.2).
+## Sparks: pooled CPUParticles2D bursts over the FX (S4.3).
 const LAYERS: Array[String] = ["Backdrop", "Terrain", "Structures", "Entities", "Plasma", "AfterglowFade", "FxEcho",
-	"Fx", "Reticle"]
+	"Fx", "Sparks", "Reticle"]
 const LAYER_SCRIPTS: Array[String] = [
 	"res://view/backdrop_layer.gd", "res://view/terrain_layer.gd", "res://view/structures_layer.gd",
-	"res://view/entity_layer.gd", "res://view/plasma_layer.gd", "res://view/afterglow_fade.gd", "res://view/fx_layer.gd", "res://view/fx_layer.gd",
-	"res://view/reticle_layer.gd",
+	"res://view/entity_layer.gd", "res://view/plasma_layer.gd", "res://view/afterglow_fade.gd",
+	"res://view/fx_layer.gd", "res://view/fx_layer.gd", "res://view/spark_pool.gd", "res://view/reticle_layer.gd",
 ]
 const AFTERGLOW_SCRIPT := "res://view/afterglow.gd"
 ## Post layer, back to front (DESIGN §11): afterglow → shockwave → back-buffer copy → CRT.
 const SHOCKWAVE_SCRIPT := "res://view/shockwave_post.gd"
 const CRT_SCRIPT := "res://view/crt_post.gd"
+const FEEL_SCRIPT := "res://game/game_feel.gd"
 ## Canvas visibility bits (must match Afterglow.FX_BIT / FADE_BIT): a node renders in a viewport
 ## only if it and all its parents share a bit with that viewport's cull mask.
 const VIS_DEFAULT := 1
@@ -62,6 +64,10 @@ func _build_main() -> void:
 	run.name = "RunController"
 	run.set_script(load(RUN_SCRIPT))
 	_add_unique(root, run)
+	var feel := Node.new()
+	feel.name = "GameFeel"
+	feel.set_script(load(FEEL_SCRIPT))
+	_add_unique(root, feel)
 	var world := Node2D.new()
 	world.name = "World"
 	world.visibility_layer = VIS_DEFAULT | VIS_FX | VIS_FADE

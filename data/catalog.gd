@@ -70,6 +70,38 @@ const LANCER_SLOT := 5
 const MOTHERSHIP_SLOT := 10
 const CARRIER_SLOT := 0
 
+# ---------------------------------------------------------------- game feel (DESIGN §10, §14)
+## Shake: offset = SHAKE_OFFSET · trauma² · noise, rotation ±SHAKE_ROTATION_DEG · trauma².
+const SHAKE_OFFSET := 26.0
+const SHAKE_ROTATION_DEG := 1.2
+const TRAUMA_DECAY := 1.6
+## For this long after a hit the shake leans along the impact direction.
+const SHAKE_BIAS_SECONDS := 0.12
+const SHAKE_NOISE_HZ := 18.0
+const TRAUMA_CITY_HIT := 0.55
+const TRAUMA_BATTERY_HIT := 0.35
+const TRAUMA_EMP := 0.25
+const TRAUMA_BUNKER_KILL := 0.2
+const TRAUMA_BOSS_PART := 0.4
+const TRAUMA_LANCER_BEAM := 0.6
+const TRAUMA_MINIBOSS_KILL := 0.7
+## Hit-stop (sim paused; VFX keep animating at HITSTOP_VFX_SCALE).
+const HITSTOP_CITY_HIT := 0.09
+const HITSTOP_BUNKER_KILL := 0.06
+const HITSTOP_BOSS_PART := 0.08
+const HITSTOP_MINIBOSS_KILL := 0.12
+const HITSTOP_COMBO := 0.05
+const HITSTOP_COMBO_MIN := 4
+const HITSTOP_VFX_SCALE := 0.2
+## Slow-mo finale: sim scale for a real-time duration; camera zoom toward the kill.
+const FINALE_TIME_SCALE := 0.2
+const FINALE_SECONDS := 1.2
+const FINALE_ZOOM := 1.35
+## Reduce Motion: shake multiplier (and no camera zoom).
+const REDUCE_MOTION_SHAKE := 0.25
+## Tension (≤ this many cities): HUD alarm pulse, faster radar ping, music +1.
+const TENSION_CITIES := 2
+
 # ---------------------------------------------------------------- scoring (DESIGN §8)
 const WAVE_MULT_PER_WAVE := 0.1
 const COMBO_CAP := 8

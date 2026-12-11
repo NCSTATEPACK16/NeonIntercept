@@ -29,6 +29,11 @@ const QA_PLASMA_ZOOM := 1.9
 const QA_PLASMA_AT := Vector2(700.0, 520.0)
 const QA_WAVE_STAGGER := 0.06
 const QA_CRT_WAVE := 5
+## S4.3: the finale caught mid-zoom; a city just hit (collapse + embers + shake).
+const QA_FINALE_AT := Vector2(820.0, 300.0)
+const QA_FINALE_INTO := 0.55
+const QA_CITY_HIT := 3
+const QA_CITY_HIT_INTO := 0.3
 
 @onready var run: RunController = %RunController
 @onready var camera: Camera2D = %Camera
@@ -45,6 +50,10 @@ const QA_CRT_WAVE := 5
 @onready var plasma: PlasmaLayer = %Plasma
 @onready var shockwave: ShockwavePost = %Shockwave
 @onready var crt: CrtPost = %Crt
+@onready var feel: GameFeel = %GameFeel
+@onready var sparks: SparkPool = %Sparks
+@onready var entities: EntityLayer = %Entities
+@onready var structures: StructuresLayer = %Structures
 
 var layers: Array[ViewLayer] = []
 var autotest: bool = false
@@ -57,7 +66,7 @@ var _qa_bot: AutoPilot = null
 func _ready() -> void:
 	InputBootstrap.register()
 	autotest = WebHooks.is_autotest()
-	for node: Node in [%Backdrop, %Terrain, %Structures, %Entities, %Plasma, %FxEcho, %Fx, %Reticle]:
+	for node: Node in [%Backdrop, %Terrain, %Structures, %Entities, %Plasma, %FxEcho, %Fx, %Sparks, %Reticle]:
 		var layer := node as ViewLayer
 		layer.bind(run)
 		layers.append(layer)
@@ -73,6 +82,9 @@ func _ready() -> void:
 	run.sim_events.connect(fx.on_events)
 	shockwave.bind(run)
 	run.sim_events.connect(shockwave.on_events)
+	run.sim_events.connect(sparks.on_events)
+	feel.bind(run, camera)
+	run.sim_events.connect(feel.on_events)
 	get_viewport().size_changed.connect(refresh_layout)
 	refresh_layout()
 	run.start_run(_pick_seed())
@@ -97,6 +109,7 @@ func start_mode(mode: RunModes.Mode) -> bool:
 	run.start_run(seed_value, [] as Array[SimSpawn], 1, mode)
 	afterglow.clear()
 	shockwave.clear()
+	feel.reset()
 	return true
 
 
@@ -111,6 +124,8 @@ func _on_run_finished(victory: bool) -> void:
 func apply_settings(settings: Dictionary) -> void:
 	Palette.color_safe = bool(settings.get("color_safe", false))
 	FxSettings.reduce_flashes = bool(settings.get("reduce_flashes", false))
+	feel.shake_setting = clampf(float(settings.get("shake", 1.0)), 0.0, 1.0)
+	feel.reduce_motion = bool(settings.get("reduce_motion", false))
 	set_afterglow(bool(settings.get("afterglow", true)))
 	crt.set_enabled(bool(settings.get("crt", true)))
 
@@ -127,6 +142,15 @@ func shots_fired() -> int:
 func _process(_delta: float) -> void:
 	if get_viewport_rect().size != _logical_size:
 		refresh_layout()
+	# Game feel: VFX slow to 20 % during a hit-stop; the finale pulses the chroma.
+	var vfx := feel.vfx_scale()
+	fx.feel_scale = vfx
+	shockwave.feel_scale = vfx
+	entities.feel_scale = vfx
+	structures.feel_scale = vfx
+	sparks.speed_scale = vfx
+	crt.pulse = feel.chroma_pulse
+	shockwave.chroma_boost = feel.chroma_pulse * ShockwavePost.CHROMA
 	if _qa_bot != null and run.state == RunController.State.PLAYING:
 		for c: FireCommand in _qa_bot.think(run.sim):
 			run.sim.queue_command(c)
@@ -237,7 +261,7 @@ func _tap(screen_position: Vector2) -> void:
 func qa_scenarios() -> PackedStringArray:
 	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft", "modes",
 		"title_logo", "hud_closeup", "wave3_mid", "afterglow_on", "afterglow_off", "blast_closeup", "plasma_cloud",
-		"shockwave_multi", "crt_on", "crt_off"])
+		"shockwave_multi", "crt_on", "crt_off", "finale_slowmo", "city_hit"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
@@ -266,6 +290,12 @@ func qa_prepare(scenario: String) -> void:
 		return
 	if scenario == "shockwave_multi":
 		_qa_shockwave_multi()
+		return
+	if scenario == "finale_slowmo":
+		_qa_finale()
+		return
+	if scenario == "city_hit":
+		_qa_city_hit()
 		return
 	if scenario == "crt_on" or scenario == "crt_off":
 		crt.set_enabled(scenario == "crt_on")
@@ -517,7 +547,16 @@ func _qa_reset_views() -> void:
 	afterglow.clear()
 	shockwave.clear()
 	shockwave.age_scale = 1.0
-	camera.zoom = Vector2.ONE
+	sparks.clear()
+	sparks.age_scale = 1.0
+	entities.age_scale = 1.0
+	entities.clear_ghosts()
+	structures.age_scale = 1.0
+	feel.reset()
+	feel.age_scale = 1.0
+	feel.base_zoom = 1.0
+	feel.step(0.0)
+	feel.apply_camera()
 	refresh_layout()
 
 
@@ -547,7 +586,8 @@ func _qa_blast_closeup() -> void:
 	run.advance_ticks(roundi(x.grow / BattleSim.DT))
 	shockwave.advance(ShockwavePost.LIFE * 0.3)
 	_qa_freeze_post()
-	camera.zoom = Vector2(QA_BLAST_ZOOM, QA_BLAST_ZOOM)
+	feel.base_zoom = QA_BLAST_ZOOM
+	feel.apply_camera()
 	camera.position = QA_BLAST_AT
 
 
@@ -560,7 +600,8 @@ func _qa_plasma_cloud() -> void:
 	run.advance_ticks(roundi((x.grow + x.hold * 0.4) / BattleSim.DT))
 	shockwave.clear()
 	_qa_freeze_post()
-	camera.zoom = Vector2(QA_PLASMA_ZOOM, QA_PLASMA_ZOOM)
+	feel.base_zoom = QA_PLASMA_ZOOM
+	feel.apply_camera()
 	camera.position = QA_PLASMA_AT
 
 
@@ -580,10 +621,58 @@ func _qa_shockwave_multi() -> void:
 	_qa_freeze_post()
 
 
+## The Carrier's core breaks: blasts around it, the FINALE event fires and the feel is caught
+## QA_FINALE_INTO seconds in (slow-mo, zoom on its way to 1.35, chroma pulse near its peak).
+func _qa_finale() -> void:
+	var s := _qa_still_sky()
+	var carrier := s.spawn_enemy(Catalog.carrier(), QA_FINALE_AT.x, SimEnemy.TargetKind.CITY, -1, 1.0) as SimCarrier
+	carrier.pos = QA_FINALE_AT
+	carrier.entering = false
+	carrier.speed = 0.0
+	carrier.launch_ticks = 1_000_000
+	for p: BossPart in carrier.parts:
+		p.hp = 0
+	_qa_blast(s, 1, QA_FINALE_AT + Vector2(-40.0, 10.0))
+	_qa_blast(s, 0, QA_FINALE_AT + Vector2(90.0, -30.0))
+	_qa_blast(s, 2, QA_FINALE_AT + Vector2(-120.0, -20.0))
+	s.emit_event(SimEvent.Type.FINALE, QA_FINALE_AT)
+	run.advance_ticks(8)
+	feel.step(QA_FINALE_INTO)
+	shockwave.advance(QA_FINALE_INTO * Catalog.FINALE_TIME_SCALE * 2.0)
+	_qa_freeze_post()
+	feel.apply_camera()
+
+
+## An ICBM has just flattened a city: collapse mid-fall, embers, red impact, alarm (2 cities left).
+func _qa_city_hit() -> void:
+	var s := _qa_still_sky()
+	for c: int in [0, 1, 4]:
+		s.cities[c].alive = false
+	var city := s.cities[QA_CITY_HIT]
+	var e := _qa_place(s, Catalog.icbm(), Vector2(city.x - 30.0, Catalog.CITY_BASE_Y - 40.0), SimEnemy.TargetKind.CITY,
+		QA_CITY_HIT, 0.0, 600.0)
+	e.speed = Catalog.icbm().speed * 3.0
+	structures.track_cities(s)
+	var guard := 0
+	while city.alive and guard < 240:
+		run.advance_ticks(1)
+		guard += 1
+	structures.track_cities(s)
+	structures.fx_clock += QA_CITY_HIT_INTO
+	feel.step(QA_CITY_HIT_INTO)
+	shockwave.advance(QA_CITY_HIT_INTO)
+	_qa_freeze_post()
+	feel.apply_camera()
+
+
 ## Holds pulses and shockwave rings still while the capture settles.
 func _qa_freeze_post() -> void:
 	fx.age_scale = 0.0
 	shockwave.age_scale = 0.0
+	sparks.age_scale = 0.0
+	entities.age_scale = 0.0
+	structures.age_scale = 0.0
+	feel.age_scale = 0.0
 
 
 ## The logo over an empty night sky (the title screen itself is S5).

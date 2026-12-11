@@ -8,7 +8,11 @@ const SHADER_PATH := "res://shaders/crt.gdshader"
 const CHROMA_PX := 1.2
 const INTENSITY := 1.0
 
+## The finale's chromatic pulse: extra edge fringe in window px at full pulse.
+const PULSE_CHROMA_PX := 6.0
 var enabled: bool = true
+## 0..1, set from GameFeel.chroma_pulse.
+var pulse: float = 0.0
 var _mat: ShaderMaterial
 
 
@@ -30,4 +34,4 @@ func _process(_delta: float) -> void:
 	if not enabled:
 		return
 	_mat.set_shader_parameter(&"view_size", Vector2(get_window().size))
-	_mat.set_shader_parameter(&"chroma", CHROMA_PX * FxSettings.chroma_scale())
+	_mat.set_shader_parameter(&"chroma", (CHROMA_PX + PULSE_CHROMA_PX * pulse) * FxSettings.chroma_scale())

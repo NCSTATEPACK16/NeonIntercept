@@ -22,8 +22,35 @@ const DOME_ROWS := 3
 const TURRET_BASE := 14.0
 const TURRET_BARREL := 18.0
 
+## City collapse (DESIGN §10): the wireframe sinks, shears and fades into embers; windows go
+## dark at once. Shield cracks: jagged lines across the dome for CRACK_SECONDS after an absorb.
+const COLLAPSE_SECONDS := 0.9
+const COLLAPSE_DROP := 46.0
+const COLLAPSE_SHEAR := 0.35
+const CRACK_SECONDS := 0.7
+const CRACK_LINES := 5
+const CRACK_JITTER := 9.0
+
 var _skylines: Array[CitySkyline] = []
 var _skyline_seeds: Array[int] = []
+## Per city: alive last frame, when it fell, shield charges last frame, when it last cracked.
+var _was_alive: Array[bool] = []
+var _fell_at: Array[float] = []
+var _shield_seen: Array[int] = []
+var _cracked_at: Array[float] = []
+var _tracked_sim: BattleSim = null
+## Collapse / crack clock: QA freezes it (age_scale 0); hit-stop slows it (feel_scale 0.2).
+var fx_clock: float = 0.0
+var age_scale: float = 1.0
+var feel_scale: float = 1.0
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	fx_clock += delta * age_scale * feel_scale
+	var s := sim()
+	if s != null:
+		track_cities(s)
 
 
 func _draw() -> void:
@@ -33,12 +60,82 @@ func _draw() -> void:
 	_ensure_skylines(s)
 	for c: SimCity in s.cities:
 		_draw_city(c, _skylines[c.index], _rise(s, c))
+		var fall := collapse_progress(c.index)
+		if fall < 1.0:
+			_draw_collapse(c, _skylines[c.index], fall)
 		if c.alive and c.shield > 0:
 			_draw_dome(c)
+		var crack := crack_progress(c.index)
+		if crack < 1.0:
+			_draw_cracks(c, crack)
 	for b: SimBattery in s.batteries:
 		_draw_silo(s, b)
 	for k: int in s.mods.turret_count():
 		_draw_turret(s, k)
+
+
+## Notices cities that just fell or whose shield just took a hit (view-side, no sim state).
+func track_cities(s: BattleSim) -> void:
+	if s != _tracked_sim or _was_alive.size() != s.cities.size():
+		_tracked_sim = s
+		_was_alive.clear()
+		_fell_at.clear()
+		_shield_seen.clear()
+		_cracked_at.clear()
+		for c: SimCity in s.cities:
+			_was_alive.append(c.alive)
+			_fell_at.append(-INF)
+			_shield_seen.append(c.shield)
+			_cracked_at.append(-INF)
+		return
+	for c: SimCity in s.cities:
+		if _was_alive[c.index] and not c.alive:
+			_fell_at[c.index] = fx_clock
+		if c.shield < _shield_seen[c.index]:
+			_cracked_at[c.index] = fx_clock
+		_was_alive[c.index] = c.alive
+		_shield_seen[c.index] = c.shield
+
+
+## 0 → 1 over COLLAPSE_SECONDS after city `index` fell (1 = settled or never fell).
+func collapse_progress(index: int) -> float:
+	if index >= _fell_at.size():
+		return 1.0
+	return clampf((fx_clock - _fell_at[index]) / COLLAPSE_SECONDS, 0.0, 1.0)
+
+
+func crack_progress(index: int) -> float:
+	if index >= _cracked_at.size():
+		return 1.0
+	return clampf((fx_clock - _cracked_at[index]) / CRACK_SECONDS, 0.0, 1.0)
+
+
+## The falling skyline: sinks with gravity, shears sideways, burns from cyan to ember and fades.
+func _draw_collapse(c: SimCity, sky: CitySkyline, k: float) -> void:
+	var base := Vector2(c.x, Catalog.CITY_BASE_Y)
+	var squash := 1.0 - k * k * 0.85
+	var lean := COLLAPSE_SHEAR * k * (1.0 if c.index % 2 == 0 else -1.0)
+	var xf := Transform2D(Vector2(1.0, 0.0), Vector2(lean, squash), base + Vector2(0.0, COLLAPSE_DROP * k * k))
+	var tint := Palette.CITY_LINE.lerp(Palette.BLAST_CORE_C, minf(k * 2.0, 1.0))
+	Neon.polyline(self, xf * sky.outline, Color(tint, 1.0 - k), 0.8)
+	Neon.polyline(self, xf * sky.antennas, Color(tint, (1.0 - k) * 0.7), 0.6)
+
+
+## Cracks fan out from the dome's crown and fade.
+func _draw_cracks(c: SimCity, k: float) -> void:
+	var base := Vector2(c.x, Catalog.CITY_BASE_Y)
+	var top := base + Vector2(0.0, -DOME_RADIUS)
+	var alpha := 1.0 - k
+	for i: int in CRACK_LINES:
+		var ang := PI * (0.15 + 0.7 * float(i) / float(CRACK_LINES - 1))
+		var pts := PackedVector2Array([top])
+		var reach := DOME_RADIUS * (0.35 + 0.45 * k)
+		for j: int in range(1, 4):
+			var f := float(j) / 3.0
+			var wobble := sin(float(i * 7 + j * 13 + c.index)) * CRACK_JITTER * f
+			var dir := Vector2.from_angle(ang)
+			pts.append(top + dir * reach * f + dir.orthogonal() * wobble)
+		Neon.polyline(self, pts, Color(Palette.BLAST_CORE_A.lerp(Palette.SHIELD, k), alpha), 0.5)
 
 
 ## 0 → 1 over RISE_SECONDS after a Rebuild City (1 = standing).

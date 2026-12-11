@@ -838,6 +838,7 @@ func _award_kill(enemy: SimEnemy, base_points: int, x: SimExplosion) -> int:
 		stats.intercepts_by_battery[x.owner_battery] += 1
 	var kill := _emit(SimEvent.Type.ENEMY_DESTROYED, enemy.pos)
 	kill.enemy_id = enemy.id
+	kill.kind = enemy.def.kind
 	kill.explosion_id = x.id
 	kill.family_id = x.family_id
 	kill.battery = x.owner_battery

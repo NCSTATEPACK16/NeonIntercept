@@ -55,6 +55,10 @@ class Wave:
 
 var run: RunController
 var age_scale: float = 1.0
+## Game feel: rings expand at 20 % during a hit-stop.
+var feel_scale: float = 1.0
+## Extra chroma (the finale's pulse), added to CHROMA.
+var chroma_boost: float = 0.0
 var _waves: Array[Wave] = []
 var _mat: ShaderMaterial
 
@@ -156,7 +160,7 @@ func advance(seconds: float) -> void:
 
 
 func _process(delta: float) -> void:
-	advance(delta * age_scale)
+	advance(delta * age_scale * feel_scale)
 	if not visible:
 		return
 	var vp := get_viewport()
@@ -164,4 +168,4 @@ func _process(delta: float) -> void:
 	_mat.set_shader_parameter(&"waves", packed_waves(vp.get_final_transform() * vp.get_canvas_transform()))
 	_mat.set_shader_parameter(&"wave_count", _waves.size())
 	_mat.set_shader_parameter(&"view_size", window)
-	_mat.set_shader_parameter(&"chroma", CHROMA * FxSettings.chroma_scale())
+	_mat.set_shader_parameter(&"chroma", (CHROMA + chroma_boost) * FxSettings.chroma_scale())

@@ -29,7 +29,7 @@ static func defaults() -> Dictionary:
 		"daily": {"date": "", "official_score": -1, "practice_best": 0},
 		"unlocks": {"endless": false},
 		"settings": {"crt": true, "afterglow": true, "shake": 1.0, "reduce_flashes": false,
-			"color_safe": false, "master": 1.0, "music": 0.8, "sfx": 1.0, "show_fps": false},
+			"reduce_motion": false, "color_safe": false, "master": 1.0, "music": 0.8, "sfx": 1.0, "show_fps": false},
 		"history": [],
 	}
 

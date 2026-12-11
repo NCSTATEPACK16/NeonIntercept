@@ -14,7 +14,10 @@ const SPLIT_FLASH_LIFE := 0.45
 const HIT_FLASH_LIFE := 0.3
 const POINTS_LIFE := 0.9
 const POINTS_SIZE := 22
-const POINTS_RISE := 34.0
+const POINTS_RISE := 40.0
+## Combo labels punch in (DESIGN §10): scale 1.6 → 1.0 over 120 ms, then rise and fade.
+const PUNCH_SCALE := 1.6
+const PUNCH_SECONDS := 0.12
 const COMBO_LIFE := 1.1
 const COMBO_BASE_SIZE := 26
 const COMBO_SIZE_PER_K := 6
@@ -70,6 +73,8 @@ static var _glow: GradientTexture2D = null
 var mirror_of: FxLayer = null
 ## Multiplies how fast pulses age (visual QA freezes them at 0 to capture short-lived tracers).
 var age_scale: float = 1.0
+## Game feel: VFX run at 20 % during a hit-stop (GameFeel.vfx_scale()).
+var feel_scale: float = 1.0
 
 
 func _ready() -> void:
@@ -222,7 +227,7 @@ func _process(delta: float) -> void:
 		return
 	var i := 0
 	while i < _pulses.size():
-		_pulses[i].age += delta * age_scale
+		_pulses[i].age += delta * age_scale * feel_scale
 		if _pulses[i].age >= _pulses[i].life:
 			_pulses.remove_at(i)
 		else:
@@ -231,6 +236,10 @@ func _process(delta: float) -> void:
 
 func clear() -> void:
 	_pulses.clear()
+
+
+func pulse_count() -> int:
+	return _pulses.size()
 
 
 func _draw() -> void:
@@ -321,8 +330,8 @@ func _draw_pulse(p: Pulse) -> void:
 		PulseKind.TEXT:
 			# Popups and combo labels in the stroke font (DESIGN §11); `size` is the cap height.
 			var alpha := 1.0 - k * k
-			VectorFont.draw_centered(self, p.text, p.pos + Vector2(0.0, -POINTS_RISE * k), p.size * TEXT_HEIGHT_SHARE,
-				Color(p.color, alpha))
+			var height := p.size * TEXT_HEIGHT_SHARE * (punch(p.age) if p.family >= 0 else 1.0)
+			VectorFont.draw_centered(self, p.text, p.pos + Vector2(0.0, -POINTS_RISE * k), height, Color(p.color, alpha))
 		PulseKind.CITY:
 			draw_circle(p.pos, p.size * (0.4 + k), Color(p.color, 0.35 * (1.0 - k)))
 			Neon.circle(self, p.pos, p.size * (0.4 + 1.2 * k), Color(Palette.BLAST_CORE_C, 1.0 - k))
@@ -347,6 +356,12 @@ static func glow_texture() -> GradientTexture2D:
 ## A soft additive glow of radius `radius` tinted `tint`.
 func draw_glow(at: Vector2, radius: float, tint: Color) -> void:
 	draw_texture_rect(glow_texture(), Rect2(at - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false, tint)
+
+
+## Combo label scale at `age` seconds: PUNCH_SCALE easing out to 1 over PUNCH_SECONDS.
+static func punch(age: float) -> float:
+	var k := clampf(age / PUNCH_SECONDS, 0.0, 1.0)
+	return lerpf(PUNCH_SCALE, 1.0, 1.0 - (1.0 - k) * (1.0 - k))
 
 
 ## A white flash, or (Reduce Flashes) a dim flash in the event's own colour.

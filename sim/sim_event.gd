@@ -74,6 +74,8 @@ var family_id: int = -1
 var points: int = 0
 ## ENEMY_DESTROYED: the kill's place in its family's combo (1 = first, capped at ×8).
 var value: int = 0
+## ENEMY_DESTROYED: the EnemyDef.Kind of what died (game feel picks shake / hit-stop by it).
+var kind: int = -1
 ## FIRED: the armed battery wasn't ready and the shot fell back to AUTO.
 var flag: bool = false
 

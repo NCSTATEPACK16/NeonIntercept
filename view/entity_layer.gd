@@ -37,13 +37,80 @@ const RADAR_STEP_TICKS := 12
 const FROST_GAP := 7.0
 const FROST_SPOKE := 5.0
 const FROST_FADE_TICKS := 30.0
+## Trails (DESIGN §10): interceptor trail points fade 0.9 → 0 over 0.8 s, tapered; enemy smoke
+## shows the last SMOKE_SECONDS of travel. When an interceptor detonates its trail stays behind
+## as a ghost and fades out (pool capped at MAX_GHOSTS).
+const INTERCEPTOR_TRAIL_SECONDS := 0.8
+const INTERCEPTOR_TRAIL_ALPHA := 0.9
+const TAPER_WIDTHS: Array[float] = [0.8, 1.4, 2.2]
+const SMOKE_SECONDS := 2.0
+const MAX_GHOSTS := 48
+
+
+class Ghost:
+	var points: PackedVector2Array
+	var color: Color
+	var age: float = 0.0
+
+
+var _ghosts: Array[Ghost] = []
+## Last frame's interceptor trails by id (to leave a ghost when one disappears).
+var _live_trails: Dictionary = {}
+var _live_colors: Dictionary = {}
+## Multiplies ghost ageing: QA freezes at 0; game feel slows to 20 % in a hit-stop.
+var age_scale: float = 1.0
+var feel_scale: float = 1.0
 
 
 func _ready() -> void:
 	use_additive_blend()
 
 
+func _process(delta: float) -> void:
+	super._process(delta)
+	var i := 0
+	while i < _ghosts.size():
+		_ghosts[i].age += delta * age_scale * feel_scale
+		if _ghosts[i].age >= INTERCEPTOR_TRAIL_SECONDS:
+			_ghosts.remove_at(i)
+		else:
+			i += 1
+	_track_ghosts()
+
+
+## Interceptors that vanished since last frame leave their trail behind.
+func _track_ghosts() -> void:
+	var s := sim()
+	var now: Dictionary = {}
+	if s != null:
+		for it: SimInterceptor in s.interceptors:
+			now[it.id] = true
+	for id: int in _live_trails.keys():
+		if not now.has(id):
+			if _ghosts.size() >= MAX_GHOSTS:
+				_ghosts.remove_at(0)
+			var g := Ghost.new()
+			g.points = _live_trails[id]
+			g.color = _live_colors[id]
+			_ghosts.append(g)
+			_live_trails.erase(id)
+			_live_colors.erase(id)
+
+
+func ghost_count() -> int:
+	return _ghosts.size()
+
+
+func clear_ghosts() -> void:
+	_ghosts.clear()
+	_live_trails.clear()
+	_live_colors.clear()
+
+
 func _draw() -> void:
+	for g: Ghost in _ghosts:
+		var fade := 1.0 - g.age / INTERCEPTOR_TRAIL_SECONDS
+		_draw_tapered(g.points, Color(g.color, INTERCEPTOR_TRAIL_ALPHA * fade))
 	var s := sim()
 	if s == null:
 		return
@@ -109,13 +176,44 @@ func _draw_frost(e: SimEnemy) -> void:
 		draw_line(e.pos + dir * r, e.pos + dir * (r + FROST_SPOKE), Color(Palette.CRYO, 0.7 * fade), 1.2, true)
 
 
+## The last INTERCEPTOR_TRAIL_SECONDS of an interceptor's path, tail first.
+static func interceptor_trail(it: SimInterceptor) -> PackedVector2Array:
+	var p := minf(it.progress(), 1.0)
+	var span := INTERCEPTOR_TRAIL_SECONDS / maxf(float(it.flight_ticks) * BattleSim.DT, BattleSim.DT)
+	var tail := maxf(p - span, 0.0)
+	var pts := PackedVector2Array()
+	for i: int in TRAIL_SAMPLES + 1:
+		pts.append(it.position_at(lerpf(tail, p, float(i) / float(TRAIL_SAMPLES))))
+	return pts
+
+
+## A glow plus a core that tapers toward the tail: the core is drawn in chunks of rising width.
+func _draw_tapered(pts: PackedVector2Array, color: Color) -> void:
+	if pts.size() < 2:
+		return
+	Neon.trail(self, pts, Color(color, color.a * 0.28), 5.0)
+	var n := pts.size() - 1
+	var chunks := TAPER_WIDTHS.size()
+	for c: int in chunks:
+		var a := floori(float(n * c) / float(chunks))
+		var b := floori(float(n * (c + 1)) / float(chunks))
+		var seg := pts.slice(a, b + 1)
+		var colors := PackedColorArray()
+		for i: int in seg.size():
+			colors.append(Color(color, color.a * float(a + i) / float(n)))
+		draw_polyline_colors(seg, colors, TAPER_WIDTHS[c], true)
+
+
 func _dir(e: SimEnemy) -> Vector2:
 	var d := e.heading()
 	return d if d != Vector2.ZERO else Vector2.DOWN
 
 
 func _draw_smoke(e: SimEnemy, color: Color, width_scale: float) -> void:
-	var trail := PackedVector2Array([e.origin, e.origin.lerp(e.pos, 0.6), e.pos])
+	var travelled := e.pos - e.origin
+	var reach := maxf(e.speed, e.def.speed) * SMOKE_SECONDS
+	var tail := e.origin if travelled.length() <= reach else e.pos - travelled.normalized() * reach
+	var trail := PackedVector2Array([tail, tail.lerp(e.pos, 0.6), e.pos])
 	var colors := PackedColorArray([Color(color, 0.0), Color(color, 0.12), Color(color, 0.45)])
 	draw_polyline_colors(trail, colors, SMOKE_WIDTH * 2.5 * width_scale, true)
 	draw_polyline_colors(trail, PackedColorArray([Color(color, 0.0), Color(color, 0.35), Color(color, 0.9)]), 1.2, true)
@@ -394,12 +492,10 @@ func _draw_hp_ticks(center: Vector2, hp: int, max_hp: int, color: Color) -> void
 
 func _draw_interceptor(s: BattleSim, it: SimInterceptor) -> void:
 	var color := Palette.battery_color(s.batteries[it.battery].def.kind)
-	var p := minf(it.progress(), 1.0)
-	var pts := PackedVector2Array()
-	for i: int in TRAIL_SAMPLES + 1:
-		pts.append(it.position_at(p * float(i) / float(TRAIL_SAMPLES)))
-	Neon.trail(self, pts, Color(color, 0.25), 5.0)
-	Neon.trail(self, pts, Color(color, 0.95), 1.5)
+	var pts := interceptor_trail(it)
+	_live_trails[it.id] = pts
+	_live_colors[it.id] = color
+	_draw_tapered(pts, Color(color, INTERCEPTOR_TRAIL_ALPHA))
 	draw_circle(it.pos, 3.0, Color(Palette.BLAST_CORE_A, 0.95))
 	draw_circle(it.pos, 6.0, Color(color, 0.25))
 	var t := it.target

@@ -22,6 +22,11 @@ const COUNT_MIN_RATE := 400.0
 const SCORE_HEIGHT := 40.0
 const WAVE_HEIGHT := 22.0
 const BANNER_HEIGHT := 64.0
+## Tension alarm (DESIGN §10): with ≤ 2 cities left in combat, the screen edges pulse red.
+const ALARM_HZ := 1.4
+const ALARM_ALPHA := 0.32
+const ALARM_DEPTH := 90.0
+const ALARM_BANDS := 6
 
 var run: RunController
 var safe_rect: Rect2 = Rect2(Vector2.ZERO, Catalog.FIELD_SIZE)
@@ -29,6 +34,7 @@ var safe_rect: Rect2 = Rect2(Vector2.ZERO, Catalog.FIELD_SIZE)
 var shown_score: float = 0.0
 var _last_sim: BattleSim = null
 var banner_color: Color = Palette.CITY_LINE
+var _alarm_clock: float = 0.0
 
 @onready var score_label: Label = $Score
 @onready var wave_label: Label = $Wave
@@ -77,6 +83,7 @@ func _place(c: Control, at: Vector2, size_px: Vector2) -> void:
 func _process(delta: float) -> void:
 	if run == null or run.sim == null:
 		return
+	_alarm_clock += delta
 	var s := run.sim
 	if s != _last_sim:
 		_last_sim = s
@@ -119,7 +126,39 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## True when the tension alarm should pulse: combat, and at most TENSION_CITIES cities standing.
+func alarm_on() -> bool:
+	if run == null or run.sim == null or run.is_run_over():
+		return false
+	var alive := run.sim.cities_alive()
+	return alive > 0 and alive <= Catalog.TENSION_CITIES and run.state == RunController.State.PLAYING
+
+
+## Current alarm strength 0..1 (a soft pulse; halved under Reduce Flashes).
+func alarm_level() -> float:
+	if not alarm_on():
+		return 0.0
+	var pulse := 0.5 + 0.5 * sin(_alarm_clock * TAU * ALARM_HZ)
+	return pulse * (FxSettings.REDUCED_CHROMA if FxSettings.reduce_flashes else 1.0)
+
+
+func _draw_alarm(level: float) -> void:
+	var r := get_rect()
+	for i: int in ALARM_BANDS:
+		var d := ALARM_DEPTH * float(i) / float(ALARM_BANDS)
+		var a := ALARM_ALPHA * level * (1.0 - float(i) / float(ALARM_BANDS)) / float(ALARM_BANDS) * 2.0
+		var c := Color(Palette.HUD_WARN, a)
+		var w := ALARM_DEPTH / float(ALARM_BANDS)
+		draw_rect(Rect2(r.position.x + d, r.position.y, w, r.size.y), c)
+		draw_rect(Rect2(r.end.x - d - w, r.position.y, w, r.size.y), c)
+		draw_rect(Rect2(r.position.x, r.position.y + d, r.size.x, w), c)
+		draw_rect(Rect2(r.position.x, r.end.y - d - w, r.size.x, w), c)
+
+
 func _draw() -> void:
+	var level := alarm_level()
+	if level > 0.0:
+		_draw_alarm(level)
 	var score_rect := Rect2(score_label.position, score_label.size)
 	VectorFont.draw_centered(self, score_label.text, score_rect.get_center(), SCORE_HEIGHT, Palette.HUD_TEXT)
 	var wave_rect := Rect2(wave_label.position, wave_label.size)
