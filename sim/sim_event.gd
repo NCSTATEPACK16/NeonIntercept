@@ -47,6 +47,8 @@ enum Type {
 	UPGRADE_APPLIED,
 	## Rebuild City restored a city: city = which.
 	CITY_REBUILT,
+	## Cryo Shells slowed enemies around a blast: value = how many.
+	CRYO,
 }
 
 var type: Type = Type.FIRED

@@ -127,7 +127,7 @@ func _tap(screen_position: Vector2) -> void:
 # ---------------------------------------------------------------- visual QA (tests/qa/capture.gd)
 
 func qa_scenarios() -> PackedStringArray:
-	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos"])
+	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
@@ -141,6 +141,9 @@ func qa_prepare(scenario: String) -> void:
 		return
 	if scenario == "chaos":
 		_qa_chaos()
+		return
+	if scenario == "arsenal":
+		_qa_arsenal()
 		return
 	if scenario != "midwave":
 		return
@@ -246,6 +249,34 @@ func _qa_chaos() -> void:
 		if t >= hold:
 			for c: FireCommand in bot.think(run.sim):
 				run.sim.queue_command(c)
+		run.advance_ticks(1)
+
+
+## S3.2 weapon upgrades on screen: Wider Warheads ×2 (bigger rings), a Plasma Afterburn cloud,
+## Cluster Flak bomblets on their ring, Cryo frost on enemies near the Flak blast, and a 3-warhead
+## Overcharged Twin-Rail salvo in flight.
+func _qa_arsenal() -> void:
+	var hold: Array[SimSpawn] = [SimSpawn.new(1_000_000, Catalog.icbm(), 720.0, SimEnemy.TargetKind.CITY, 0)]
+	run.auto_step = false
+	run.start_run(QA_SEED, hold)
+	fx.clear()
+	var s := run.sim
+	for id: StringName in [&"wide_warheads", &"wide_warheads", &"plasma_afterburn", &"cluster_flak",
+			&"cryo_shells", &"rail_overcharge"]:
+		s.apply_upgrade(Catalog.upgrade(id))
+	s.start_wave(3, hold)
+	run.wave_number = 3
+	_qa_place(s, Catalog.icbm(), Vector2(530.0, 470.0), SimEnemy.TargetKind.CITY, 3, 0.0)
+	_qa_place(s, Catalog.mirv(), Vector2(262.0, 560.0), SimEnemy.TargetKind.CITY, 0, 486.0)
+	_qa_place(s, Catalog.icbm(), Vector2(1080.0, 250.0), SimEnemy.TargetKind.CITY, 5, 0.0)
+	_qa_place(s, Catalog.bunker(), Vector2(1150.0, 420.0), SimEnemy.TargetKind.BATTERY, 2, 0.0)
+	for t: int in 60:
+		if t == 0:
+			s.fire(Vector2(880.0, 640.0), 1)
+		if t == 24:
+			s.fire(Vector2(400.0, 500.0), 0)
+		if t == 40:
+			s.fire(Vector2(1000.0, 330.0), 2)
 		run.advance_ticks(1)
 
 

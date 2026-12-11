@@ -36,6 +36,8 @@ var cities: Array[SimCity] = []
 var enemies: Array[SimEnemy] = []
 var interceptors: Array[SimInterceptor] = []
 var explosions: Array[SimExplosion] = []
+## Explosions waiting to go off (Cluster Flak bomblets), in creation order.
+var scheduled: Array[SimExplosion] = []
 
 var _commands: Array[FireCommand] = []
 var _events: Array[SimEvent] = []
@@ -409,16 +411,28 @@ func _fire(command: FireCommand) -> void:
 	if b.def.warheads <= 1:
 		interceptors.append(_make_interceptor(family, index, start, target, flight, false, Vector2.ZERO))
 	else:
+		# Twin-Rail: mirrored Béziers at ±launch angle; an odd count adds a straight middle warhead
+		# (Overcharge: 3). Every warhead has the same flight time, so they converge in one tick.
 		var chord := target - start
 		var along := chord * (b.def.rail_ctrl_offset / tan(deg_to_rad(b.def.rail_launch_angle_deg)))
 		var perp := chord.orthogonal() * b.def.rail_ctrl_offset
-		for side: float in [1.0, -1.0]:
-			interceptors.append(_make_interceptor(family, index, start, target, flight, true, start + along + perp * side))
+		for side: float in rail_sides(b.def.warheads):
+			var curved := not is_zero_approx(side)
+			interceptors.append(_make_interceptor(family, index, start, target, flight, curved,
+				start + along + perp * side))
 	var e := _emit(SimEvent.Type.FIRED, target)
 	e.battery = index
 	e.family_id = family
 	e.value = b.def.warheads
 	e.flag = command.battery >= 0 and command.battery != index
+
+
+## Side factors for n converging warheads: +1 … −1 evenly (2 → [1, −1], 3 → [1, 0, −1]).
+static func rail_sides(n: int) -> Array[float]:
+	var out: Array[float] = []
+	for k: int in n:
+		out.append(1.0 - 2.0 * float(k) / float(maxi(n - 1, 1)))
+	return out
 
 
 func _make_interceptor(family: int, battery: int, start: Vector2, target: Vector2, flight: int,
@@ -448,16 +462,63 @@ func _advance_interceptors() -> void:
 		var it := interceptors[i]
 		if it.advance():
 			interceptors.remove_at(i)
-			var b := batteries[it.battery]
-			add_explosion(it.target, b.def.blast_radius, b.def.grow, b.def.hold, b.def.fade, b.def.damage,
-				it.family_id, it.battery, b.def.kill_score_mult)
+			detonate(it, it.target)
 		else:
 			i += 1
+
+
+## An interceptor's warhead goes off at `at`: its blast, then the upgrade effects that hang off a
+## detonation (Cluster Flak bomblets, Cryo Shells).
+func detonate(it: SimInterceptor, at: Vector2) -> SimExplosion:
+	var b := batteries[it.battery]
+	var x := add_explosion(at, b.def.blast_radius, b.def.grow, b.def.hold, b.def.fade, b.def.damage,
+		it.family_id, it.battery, b.def.kill_score_mult)
+	if b.def.kind == WeaponDef.Kind.FLAK and mods.cluster_bomblets > 0:
+		_schedule_bomblets(x, b.def)
+	if mods.cryo_seconds > 0.0:
+		_apply_cryo(at, b.def.blast_radius)
+	return x
+
+
+## Cluster Flak (DESIGN §9): bomblets of radius × frac on a ring around the blast, a moment later,
+## in the parent's family (combo).
+func _schedule_bomblets(parent: SimExplosion, w: WeaponDef) -> void:
+	var delay := maxi(1, roundi(mods.cluster_delay / DT))
+	for k: int in mods.cluster_bomblets:
+		var ang := -PI * 0.5 + TAU * float(k) / float(mods.cluster_bomblets)
+		var x := _new_explosion(parent.pos + Vector2.from_angle(ang) * mods.cluster_ring,
+			w.blast_radius * mods.cluster_radius_frac, w.grow, w.hold, w.fade, w.damage, parent.family_id,
+			parent.owner_battery, parent.score_mult, true)
+		x.due_tick = tick + delay
+		x.parent_pos = parent.pos
+		x.bomblet = true
+		scheduled.append(x)
+
+
+## Cryo Shells (DESIGN §9): every non-boss enemy within cryo_radius_mult × the blast radius is
+## slowed by cryo_slow for cryo_seconds (a fresh hit restarts the timer).
+func _apply_cryo(at: Vector2, blast_radius: float) -> void:
+	var reach := blast_radius * mods.cryo_radius_mult
+	var count := 0
+	for enemy: SimEnemy in enemies:
+		if enemy.def.is_boss() or enemy.pos.distance_to(at) > reach:
+			continue
+		enemy.slow_ticks = roundi(mods.cryo_seconds / DT)
+		enemy.slow_mult = 1.0 - mods.cryo_slow
+		count += 1
+	if count > 0:
+		var e := _emit(SimEvent.Type.CRYO, at)
+		e.value = count
 
 
 ## Creates an explosion instance now. Public so tests and later systems (arcs, bomblets) share it.
 func add_explosion(at: Vector2, radius: float, grow: float, hold: float, fade: float, damage: int,
 		family: int, owner: int, score_mult: float, harmful: bool = true) -> SimExplosion:
+	return _activate(_new_explosion(at, radius, grow, hold, fade, damage, family, owner, score_mult, harmful))
+
+
+func _new_explosion(at: Vector2, radius: float, grow: float, hold: float, fade: float, damage: int,
+		family: int, owner: int, score_mult: float, harmful: bool) -> SimExplosion:
 	var x := SimExplosion.new()
 	x.id = _take_id()
 	x.family_id = family if family > 0 else x.id
@@ -470,12 +531,16 @@ func add_explosion(at: Vector2, radius: float, grow: float, hold: float, fade: f
 	x.damage = damage
 	x.score_mult = score_mult
 	x.harmful = harmful
+	return x
+
+
+func _activate(x: SimExplosion) -> SimExplosion:
 	explosions.append(x)
-	var e := _emit(SimEvent.Type.EXPLOSION, at)
+	var e := _emit(SimEvent.Type.EXPLOSION, x.pos)
 	e.explosion_id = x.id
 	e.family_id = x.family_id
-	e.battery = owner
-	e.flag = harmful
+	e.battery = x.owner_battery
+	e.flag = x.harmful
 	return x
 
 
@@ -483,7 +548,11 @@ func _advance_enemies() -> void:
 	var i := 0
 	while i < enemies.size():
 		var enemy := enemies[i]
-		var result := enemy.update(self, DT)
+		var dt := DT
+		if enemy.slow_ticks > 0:
+			enemy.slow_ticks -= 1
+			dt = DT * enemy.slow_mult
+		var result := enemy.update(self, dt)
 		if result == SimEnemy.Step.FLYING:
 			i += 1
 			continue
@@ -581,6 +650,14 @@ func strike_city(index: int) -> void:
 
 
 func _advance_explosions() -> void:
+	var k := 0
+	while k < scheduled.size():
+		var pending := scheduled[k]
+		if tick >= pending.due_tick:
+			scheduled.remove_at(k)
+			_activate(pending)
+		else:
+			k += 1
 	var i := 0
 	while i < explosions.size():
 		var x := explosions[i]
@@ -732,7 +809,7 @@ func tally_wave() -> WaveTally:
 
 
 func _check_wave_clear() -> void:
-	if wave_active and _spawns.is_empty() and enemies.is_empty() and interceptors.is_empty():
+	if wave_active and _spawns.is_empty() and enemies.is_empty() and interceptors.is_empty() and scheduled.is_empty():
 		wave_active = false
 		var e := _emit(SimEvent.Type.WAVE_CLEAR)
 		e.value = wave
@@ -759,10 +836,13 @@ func state_hash() -> int:
 	for c: SimCity in cities:
 		parts.append_array([c.alive, c.skyline_seed])
 	for e: SimEnemy in enemies:
-		parts.append_array([e.id, e.hp, e.pos, e.speed, e.target_kind, e.target_index, e.aux, e.age_ticks])
+		parts.append_array([e.id, e.hp, e.pos, e.speed, e.target_kind, e.target_index, e.aux, e.age_ticks,
+			e.slow_ticks])
 		parts.append_array(e.hash_parts())
 	for it: SimInterceptor in interceptors:
 		parts.append_array([it.id, it.family_id, it.battery, it.pos, it.target, it.elapsed_ticks, it.flight_ticks])
 	for x: SimExplosion in explosions:
 		parts.append_array([x.id, x.family_id, x.pos, x.age_ticks, x.radius_now, x.damage, x.hit_set.keys()])
+	for x: SimExplosion in scheduled:
+		parts.append_array([x.id, x.pos, x.due_tick])
 	return hash(parts)

@@ -2,18 +2,19 @@
 _Rolling handoff note. Rewrite the sections each turn and keep it under 120 lines. History lives in `git log` and `docs/DECISIONS.md`._
 
 ## Now
-- Session: S3 (COMMAND DOCTRINE), 1/6 milestones done
-- Turn: 1
-- Active milestone: S3.2 Weapon & stat upgrades (9)
-- Last verify: NEON_VERIFY PASS session=S3 gates=G0..G8 skipped=none (113 tests + gauntlet 20 seeds × 3 skills)
+- Session: S3 (COMMAND DOCTRINE), 2/6 milestones done
+- Turn: 2
+- Active milestone: S3.3 Defensive systems (7)
+- Last verify: NEON_VERIFY PASS session=S3 gates=G0..G8 skipped=none (122 tests + gauntlet 20 seeds × 3 skills)
 - Host: cloud (S1–S4, `NeonIntercept` environment) · Mac (S5)
 - Branch: s3-command-doctrine (cut from origin/main, which has S1+S2 merged; pushed, upstream set)
 - Godot: 4.7.2-stable (cloud setup script pin)
 - Machine: Linux x86_64 · Godot 4.7.2.stable.official.ed1daf0bf · node v22.23.5 · Xvfb :99 (llvmpipe)
 
 ## Next
-1. S3.2: wire the 9 weapon/stat upgrades into the sim (3-warhead rail, cluster bomblets, cryo slow) + their views + one focused test each.
-2. S3.3 defensive systems, S3.4 draft/tally UI + acceptance, S3.5 SaveStore/modes, S3.6 balance.
+1. S3.3: shields (strike_city), CIWS turrets, chain arcs, proximity fuzes, EMP hardening + drone burst, radar, rebuild animation; one test per system.
+2. S3.4 draft/tally UI + acceptance, S3.5 SaveStore/modes, S3.6 balance.
+- S3.2 built: `BattleSim.detonate()` (interceptor blast + Cluster Flak bomblets via `scheduled` explosions with `due_tick` + Cryo slow), `rail_sides(n)` (Overcharge: straight middle warhead), `SimEnemy.slow_ticks/slow_mult` (motion dt scaled), event CRYO. View: frost rime on slowed enemies, bomblet tethers, cryo ring pulse; Palette CRYO/SHIELD/ARC/TRACER/RADAR. QA scenario `arsenal`. Tests: test_weapon_upgrades.gd (9).
 - S3.1 built: `UpgradeDef` (data/upgrade_def.gd: rarity, max_stacks 0 = ∞, tags, text template, params), 16 defs in `Catalog.upgrades()`; `Modifiers` folds params from `stack_list` (`*_mult` multiply, `*_add` add, others are settings; unknown key → push_error) and builds `effective_weapon()`; `Draft` (sim/draft.gd, own RNG from run seed + salt; rarity 60/30/10, pity, maxed exclusion, Rebuild rule via the `rebuild_cities` param, 1 reroll); `BattleSim.mods/draft/apply_upgrade/refresh_weapons/rebuild_city/open_draft/reroll_draft/pick_draft`. Events UPGRADE_APPLIED, CITY_REBUILT. Tests: test_draft.gd (9), test_modifiers.gd (6).
 
 ## Blockers (need Bradner Team)
@@ -28,6 +29,7 @@ _Rolling handoff note. Rewrite the sections each turn and keep it under 120 line
 - MCP (godot-mcp-runtime) works in the cloud: run_project → simulate_input mouse click → take_screenshot → stop_project all OK; project.godot left clean.
 
 ## Visual QA verdicts (latest)
+- S3.2 `build/qa/arsenal.png`: Wider Warheads ×2 + Afterburn Plasma cloud (~221 px) dominates the centre and reads as clearly upgraded; the Flak blast shows its 3 bomblets on a tethered ring; icy hexagonal rime with spokes on the 2 enemies inside cryo reach; 3 white Overcharge trails converge on one target cross. All readable. The overlapping Flak + bomblet cores wash toward white (fine; S4 shaders).
 - S2.7 `build/qa/chaos.png` (mid-W12, ~14 threats): a crowded sky of red ICBM arrowheads with long trails, amber MIRV warheads fanning out, an orange Bunker hexagon, cyan Flak and violet Plasma interceptors with their target crosses, a Rail blast low right, two cities as rubble. Every threat reads at a glance by hue + shape; trails dominate over heads in a crowd (heads could grow / trails thin with S4 shaders). First attempt froze after the bot had cleared the sky (frame was all popups); retimed hold 12 s → 12.6 s freeze.
 - S2.7 `build/qa/bestiary.png`: unchanged and still good: all 5 regular threats + Lancer + Mothership + Carrier distinct by colour and outline.
 - S2.6 `build/qa/bestiary.png` (re-laid out): all 5 enemies + Lancer (coral lance, front plate broken, charge line dashed to city 5 with a bracket) + Mothership (lime hull, open iris bay glowing, HP pips) + Carrier. Every threat readable by colour and outline at a glance. Lancer's coral is near the ICBM red but its shape and size are unmistakable.

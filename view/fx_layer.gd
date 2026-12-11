@@ -25,6 +25,8 @@ const BOSS_BREAK_LIFE := 0.7
 const FINALE_LIFE := 1.6
 const BEAM_LIFE := 0.5
 const BAY_FLASH_LIFE := 0.4
+const CRYO_PULSE_LIFE := 0.5
+const CRYO_PULSE_SIZE := 150.0
 const COMBO_NAMES: Array[String] = ["", "", "DOUBLE", "TRIPLE"]
 
 
@@ -100,6 +102,8 @@ func on_events(events: Array[SimEvent]) -> void:
 				_add(e.pos, PulseKind.RING, FINALE_LIFE, Palette.BLAST_CORE_A, 420.0, 0.0)
 			SimEvent.Type.CITY_DESTROYED:
 				_add(e.pos, PulseKind.CITY, CITY_FLASH_LIFE, Palette.HUD_WARN, 90.0, 0.0)
+			SimEvent.Type.CRYO:
+				_add(e.pos, PulseKind.RING, CRYO_PULSE_LIFE, Palette.CRYO, CRYO_PULSE_SIZE, 0.0)
 
 
 ## The colour family of an enemy kind (hit sparks and flashes).
@@ -208,6 +212,10 @@ func _draw_explosion(s: BattleSim, x: SimExplosion) -> void:
 		_draw_plasma(x, r, t, fade)
 		return
 	var ring := Palette.battery_color(kind)
+	if x.bomblet:
+		# Cluster Flak: a thin tether back to the parent blast's centre, and its ring.
+		draw_line(x.parent_pos, x.pos, Color(ring, 0.35 * fade), 1.0, true)
+		Neon.circle(self, x.parent_pos, x.parent_pos.distance_to(x.pos), Color(ring, 0.18 * fade), 0.4, 40)
 	if t < BattleSim.DT * 2.0:
 		draw_circle(x.pos, r * 1.6, Color(Palette.BLAST_CORE_A, 0.5))
 	draw_circle(x.pos, r, Color(Palette.blast_core(u), 0.22 * fade))

@@ -32,6 +32,9 @@ const IRIS_BLADES := 6
 const RIM_LIGHTS := 10
 const SHIELD_GAP := 12.0
 const POD_SIDES := 6
+const FROST_GAP := 7.0
+const FROST_SPOKE := 5.0
+const FROST_FADE_TICKS := 30.0
 
 
 func _ready() -> void:
@@ -70,6 +73,22 @@ func draw_enemy(e: SimEnemy) -> void:
 		_:
 			_draw_smoke(e, Palette.ENEMY_ICBM, 1.0)
 			_draw_arrowhead(e.pos, _dir(e), Palette.ENEMY_ICBM, 1.0)
+	if e.is_slowed():
+		_draw_frost(e)
+
+
+## Cryo Shells: an icy hexagonal rime with six crystal spokes around a slowed enemy.
+func _draw_frost(e: SimEnemy) -> void:
+	var r := e.radius + FROST_GAP
+	var fade := clampf(float(e.slow_ticks) / FROST_FADE_TICKS, 0.25, 1.0)
+	var hex := PackedVector2Array()
+	for k: int in 7:
+		hex.append(e.pos + Vector2.from_angle(TAU * float(k) / 6.0 + PI / 6.0) * r)
+	draw_circle(e.pos, r, Color(Palette.CRYO, 0.16 * fade))
+	draw_polyline(hex, Color(Palette.CRYO, 0.85 * fade), 1.5, true)
+	for k: int in 6:
+		var dir := Vector2.from_angle(TAU * float(k) / 6.0)
+		draw_line(e.pos + dir * r, e.pos + dir * (r + FROST_SPOKE), Color(Palette.CRYO, 0.7 * fade), 1.2, true)
 
 
 func _dir(e: SimEnemy) -> Vector2:
