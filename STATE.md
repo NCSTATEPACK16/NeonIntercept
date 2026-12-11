@@ -2,18 +2,19 @@
 _Rolling handoff note. Rewrite the sections each turn and keep it under 120 lines. History lives in `git log` and `docs/DECISIONS.md`._
 
 ## Now
-- Session: S4 (SIGNAL AND NOISE), 5/6 milestones done
-- Turn: 5
-- Active milestone: S4.6 (settings integration + performance pass)
-- Last verify: NEON_VERIFY PASS session=S4 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=145s (178 tests)
+- Session: S4 (SIGNAL AND NOISE), 6/6 milestones done (complete; awaiting the S4 human checkpoint)
+- Turn: 6
+- Active milestone: none (S4 complete). Next session: S5.1 on the Mac.
+- Last verify: NEON_VERIFY PASS session=S4 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=153s (181 tests)
 - Host: cloud (S1–S4, `NeonIntercept` environment) · Mac (S5)
 - Branch: s4-signal-and-noise (cut from origin/main after S3 was merged in PR #3; pushed, upstream set)
 - Godot: 4.7.2-stable (cloud setup script pin)
 - Machine: Linux x86_64 · Godot 4.7.2.stable.official.ed1daf0bf · node v22.23.5 · Xvfb :99 (llvmpipe). If G6/G7 fail with no WebGL2 or X11 display, Xvfb isn't running: `(nohup Xvfb "$DISPLAY" -screen 0 2732x2048x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &)`.
 
 ## Next
-1. S4.6: settings apply live + persist (CRT, afterglow, shake, reduce flashes/motion, colour-safe, volumes); perf bench + docs/PERF.md.
-2. Then one PR to main (user asked for one PR for all of S4).
+1. S4 human checkpoint (Bradner Team): review/merge `s4-signal-and-noise` (one PR for all of S4, as asked), then the "wow" check in sessions/S4 (web export served locally on desktop, iPad, iPhone with sound; CRT taste; motion comfort).
+2. S5.1 on the Mac (iOS build pipeline). The S5 settings screen calls `Main.set_setting(key, value)`; everything applies live via `SaveStore.setting_changed`.
+- S4.6 built (D036): settings apply live + persist (`SaveStore.setting_changed`, `Main.set_setting`, `AudioBuses` volumes, HUD show-FPS). Perf: `SimBench` (tests/perf/sim_bench.gd) 2.50 → 0.67 ms/step in the cloud via a packed per-tick enemy index + box pre-test in `BattleSim._collide` (same hits/order; brute-force test); draw calls 809/712 → 59–69 via `NeonBatch` (VectorFont, Structures, Fx), `LineBatch`, `FillBatch` (EntityLayer: trail strips, fills, neon, details) and a one-call terrain grid. `tools/perf_bench.gd` + docs/PERF.md (llvmpipe fps 12.8 @1440×1080, 4.3 @2732×2048: informational, D023). Tests: unit/test_perf_budget (2), acceptance/test_settings_live (1).
 - **Listening check for Bradner Team (S4.5):** on the Mac run `godot --headless --path . -s res://tools/audio_preview.gd` and listen to `build/qa/audio_preview.wav` (20 s: music climbs intensity 0→3, a scripted skirmish with ducking, then the game-over stinger). Generated output; never commit it.
 - S4.5 built (D035): `MusicRecipes` (A minor, 112 BPM, Am–F–C–G, 4 additive layers × 189 000 samples, seamless), baked by `SynthBank.queue_music()` after the SFX (≈ 1.8 s of work); `AudioSynth.music` (4 players on the Music bus, started in one frame, `set_music_db`); `MusicDirector` node in Main (threat → intensity, 2 s hold before drops, 1 s fades, −4 dB/250 ms ducking on big blasts, city hits and stingers); `LiveBass` (native-only AudioStreamGenerator, off by default). Tests: tests/unit/test_music.gd (7).
 - S4.4 built (D034): `AudioSynth` autoload (audio/audio_synth.gd) + `SynthBank` (time-sliced ≤ 4 ms, at least one block per slice, `max_slice_usec`) + `SynthJob` (osc/FM/noise, ADSR, pitch sweeps, LP/HP, crush, gate, drive, baked Schroeder reverb; 16-bit 22 050 Hz mono, peak 0.89) + `SfxRecipes` (25 §12 sounds, takes, caps, cooldowns, groups) + `VoicePool` (24 voices, stealing, ±5 % pitch; no real play() on the Dummy driver) + `SfxMap` (event → sound, radar tempo) + `SfxDirector` node in Main (radar ping, plasma burn loop, state stingers). Full SFX bake ≈ 1.45 s of work over ≈ 380 slices. Tests: tests/unit/test_audio_synth.gd (9).
@@ -34,6 +35,7 @@ _Rolling handoff note. Rewrite the sections each turn and keep it under 120 line
 - MCP (godot-mcp-runtime) works in the cloud: run_project → simulate_input mouse click → take_screenshot → stop_project all OK; project.godot left clean.
 
 ## Visual QA verdicts (latest)
+- S4.6 after batching: `chaos.png` / `hud_closeup.png` / `bestiary.png` / `shockwave_multi.png` match the pre-batching look (stroke text, city/silo tubes, boss fills under outlines, rings). The first pass drew gradient trails as split AA multilines, which looked beaded; fixed by drawing trails as feathered gradient triangle strips (`FillBatch.add_strip`), now smooth again.
 - S4.3 `finale_slowmo.png`: zoomed toward the Carrier kill, a huge shockwave ring, plasma + two flak cores, sparks split into RGB by the chroma pulse; reads as a climax. `city_hit.png`: city 4 mid-collapse in a red impact with a rising shockwave, rubble embers on the dead cities, red tension pulse on the screen edges (2 cities left). `chaos.png`: tapered interceptor trails and shorter enemy smoke; still readable.
 - S4.2 `blast_closeup.png` (×2.4): Flak blast is a hot white→amber radial core inside a cyan neon rim with a soft shockwave halo beyond; first pass was flat grey/cream discs (fixed with the generated radial glow). `plasma_cloud.png` (×1.9): churning magenta/violet fbm fire under the crisp rim and counter-rotating arcs; reads as plasma. `shockwave_multi.png`: 5 blasts + plasma + ground impact; older rings show as faint expanding halos (ring light raised 0.008 → 0.012 so they read over black). `crt_on.png` vs `crt_off.png`: barrel bend with a thin dark bezel, scanlines, vignette, bloom on trails; HUD stays crisp above it. `build/qa/web/smoke.png` (WebGL2, 1180×820): plasma fbm, CRT and a fading shockwave ring all render; no shader errors in the browser console. The aperture mask shows faint colour fringes on city outlines at small windows (acceptable; revisit in S4.6 perf/settings).
 - S4.1 `title_logo.png`: big cyan neon stroke "NEON INTERCEPT" with glow over magenta "ARCADE MISSILE DEFENSE" between violet rules, cities and silos below. Reads as a premium logo. `hud_closeup.png` (×1.6): slashed-zero stroke score 0048210, three upgrade tiles (grey/cyan/red frames) and "WAVE 3 / 15" all crisp. `wave3_mid.png`: live W3, plasma cloud with swirl arcs, flak trail, ICBMs; clean. `afterglow_on.png` vs `afterglow_off.png`: on shows faint phosphor rings where two plasma blasts just ended (about +3 levels over the sky), off shows none. First pass had stale ghosts from the 420 undrawn warm-up ticks (all flashed on frame one); fixed by clearing FX + buffer after warm-up. `tally.png`/`scoring.png`: amber stroke PERFECT banner; tally lines still use the default font (small UI text, per §11). The scoring frame's ×4 label sits under a plasma cloud (staging, not a bug).

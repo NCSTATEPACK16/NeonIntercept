@@ -80,6 +80,7 @@ func _ready() -> void:
 	mode_panel.bind(run)
 	fx_echo.mirror(fx)
 	apply_settings(SaveStore.game.settings())
+	SaveStore.setting_changed.connect(_on_setting_changed)
 	run.run_finished.connect(_on_run_finished)
 	run.sim_events.connect(fx.on_events)
 	shockwave.bind(run)
@@ -134,6 +135,19 @@ func apply_settings(settings: Dictionary) -> void:
 	feel.reduce_motion = bool(settings.get("reduce_motion", false))
 	set_afterglow(bool(settings.get("afterglow", true)))
 	crt.set_enabled(bool(settings.get("crt", true)))
+	AudioBuses.set_volumes(float(settings.get("master", 1.0)), float(settings.get("music", 0.8)),
+			float(settings.get("sfx", 1.0)))
+	hud.show_fps = bool(settings.get("show_fps", false))
+
+
+## Changes one setting: saved at once (SaveStore) and applied live through setting_changed.
+## The settings screen (S5) calls this; so do tests.
+func set_setting(key: String, value: Variant) -> void:
+	SaveStore.set_setting(key, value)
+
+
+func _on_setting_changed(_key: String, _value: Variant) -> void:
+	apply_settings(SaveStore.game.settings())
 
 
 func set_afterglow(on: bool) -> void:

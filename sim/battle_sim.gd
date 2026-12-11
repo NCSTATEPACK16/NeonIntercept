@@ -9,6 +9,8 @@ const DT := 1.0 / 60.0
 const AUTO := FireCommand.AUTO
 ## Boss part hit-set keys: -(boss_id × stride + part) − 1, so they never clash with enemy ids.
 const BOSS_PART_KEY_STRIDE := 16
+## Slack (px) on the collision box pre-test so float rounding never rejects a real touch.
+const BOX_EPSILON := 0.01
 
 var run_seed: int = 0
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -51,6 +53,10 @@ var _next_id: int = 1
 ## Enemies created during the enemy update (MIRV warheads); they join after it, so they don't move
 ## on the tick they appear.
 var _pending_enemies: Array[SimEnemy] = []
+var _ex: PackedFloat32Array = PackedFloat32Array()
+var _ey: PackedFloat32Array = PackedFloat32Array()
+var _er: PackedFloat32Array = PackedFloat32Array()
+var _eboss: PackedByteArray = PackedByteArray()
 ## family_id -> kills so far (combo counter); family_id -> true once it has damaged something.
 var _family_kills: Dictionary = {}
 var _family_hit: Dictionary = {}
@@ -713,6 +719,7 @@ func _advance_explosions() -> void:
 			_activate(pending)
 		else:
 			k += 1
+	_index_enemies()
 	var i := 0
 	while i < explosions.size():
 		var x := explosions[i]
@@ -725,17 +732,61 @@ func _advance_explosions() -> void:
 			i += 1
 
 
+## Enemy positions, radii and boss flags as packed arrays, rebuilt once per tick before the blasts
+## collide (DESIGN §16: 150 enemies × 40 blasts per tick). _collide keeps them in step with
+## `enemies` as it removes kills; enemies are only removed, never added, during that phase.
+func _index_enemies() -> void:
+	var n := enemies.size()
+	_ex.resize(n)
+	_ey.resize(n)
+	_er.resize(n)
+	_eboss.resize(n)
+	for k: int in n:
+		var e := enemies[k]
+		_ex[k] = e.pos.x
+		_ey[k] = e.pos.y
+		_er[k] = e.radius
+		_eboss[k] = 1 if e.is_boss else 0
+
+
+func _unindex_enemy(k: int) -> void:
+	_ex.remove_at(k)
+	_ey.remove_at(k)
+	_er.remove_at(k)
+	_eboss.remove_at(k)
+
+
 func _collide(x: SimExplosion) -> void:
+	# touches() needs radius_now > 0 (enemies and boss parts alike), so a blast that hasn't
+	# grown yet can skip the loop. Per enemy, a box test on the packed index rejects before the
+	# exact circle test; enemies are visited in array order, so results are unchanged.
+	var rn := x.radius_now
+	if rn <= 0.0:
+		return
+	var cx := x.pos.x
+	var cy := x.pos.y
+	var n := enemies.size()
 	var i := 0
-	while i < enemies.size():
-		var enemy := enemies[i]
-		var boss := enemy as SimBoss
-		if boss != null:
-			if _collide_boss(x, boss):
+	while i < n:
+		if _eboss[i] == 1:
+			if _collide_boss(x, enemies[i] as SimBoss):
 				enemies.remove_at(i)
+				_unindex_enemy(i)
 			else:
 				i += 1
+			n = _resync_index()
 			continue
+		# BOX_EPSILON keeps the box strictly looser than the exact (float32) circle test.
+		var reach := rn + _er[i] + BOX_EPSILON
+		var dx := _ex[i] - cx
+		if dx > reach or dx < -reach:
+			i += 1
+			continue
+		var dy := _ey[i] - cy
+		if dy > reach or dy < -reach:
+			i += 1
+			continue
+		var enemy := enemies[i]
 		if x.hit_set.has(enemy.id) or not x.touches(enemy.pos, enemy.radius):
 			i += 1
 			continue
@@ -751,9 +802,18 @@ func _collide(x: SimExplosion) -> void:
 		if enemy.hp <= 0:
 			enemy.alive = false
 			enemies.remove_at(i)
+			_unindex_enemy(i)
 			_award_kill(enemy, enemy.def.points, x)
 		else:
 			i += 1
+		n = _resync_index()
+
+
+## Guards the packed index after anything that might touch `enemies`; returns its size.
+func _resync_index() -> int:
+	if _ex.size() != enemies.size():
+		_index_enemies()
+	return enemies.size()
 
 
 ## Damages every vulnerable boss part the blast touches, once per part per instance (DESIGN §5).

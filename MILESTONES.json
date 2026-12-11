@@ -258,8 +258,10 @@
         {
           "id": "S4.6",
           "title": "Settings integration + performance pass (PERF.md)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T17:11Z after: NEON_VERIFY PASS session=S4 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=153s"
+          ]
         }
       ],
       "branch": "s4-signal-and-noise",

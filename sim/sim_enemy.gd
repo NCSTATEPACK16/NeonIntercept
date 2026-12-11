@@ -27,11 +27,14 @@ var slow_ticks: int = 0
 var slow_mult: float = 1.0
 ## Overwatch Radar: always shown (Stealth Gliders stay visible).
 var revealed: bool = false
+## Cached def.is_boss(): the collision loop branches on it for every enemy, every tick.
+var is_boss: bool = false
 
 
 func _init(enemy_id: int, enemy_def: EnemyDef, start: Vector2, speed_scale: float) -> void:
 	id = enemy_id
 	def = enemy_def
+	is_boss = enemy_def.is_boss()
 	hp = enemy_def.hp
 	radius = enemy_def.radius
 	speed = enemy_def.speed * speed_scale

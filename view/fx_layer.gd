@@ -242,6 +242,9 @@ func pulse_count() -> int:
 	return _pulses.size()
 
 
+var _neon: NeonBatch = NeonBatch.new()
+
+
 func _draw() -> void:
 	var s := sim()
 	if s != null:
@@ -249,6 +252,8 @@ func _draw() -> void:
 			_draw_explosion(s, x)
 	for p: Pulse in _pulses:
 		_draw_pulse(p)
+	# Rings, arcs and popup text are one NeonBatch, drawn on top (DESIGN §16 draw calls).
+	_neon.flush(self)
 
 
 func _draw_explosion(s: BattleSim, x: SimExplosion) -> void:
@@ -263,7 +268,7 @@ func _draw_explosion(s: BattleSim, x: SimExplosion) -> void:
 		fade = clampf(1.0 - (t - x.grow - x.hold) / maxf(x.fade, 0.001), 0.0, 1.0)
 	if not x.harmful:
 		draw_circle(x.pos, r, Color(Palette.threat(Palette.ENEMY_ICBM), 0.22 * fade))
-		Neon.circle(self, x.pos, r, Color(Palette.threat(Palette.ENEMY_ICBM), fade), 0.8)
+		_neon.add_arc(x.pos, r, 0.0, TAU, Color(Palette.threat(Palette.ENEMY_ICBM), fade), 0.8, Neon.CIRCLE_SEGMENTS)
 		return
 	var kind := s.batteries[x.owner_battery].def.kind if x.owner_battery >= 0 else WeaponDef.Kind.FLAK
 	if kind == WeaponDef.Kind.PLASMA and not x.drone_burst:
@@ -273,23 +278,23 @@ func _draw_explosion(s: BattleSim, x: SimExplosion) -> void:
 	if x.bomblet:
 		# Cluster Flak: a thin tether back to the parent blast's centre, and its ring.
 		draw_line(x.parent_pos, x.pos, Color(ring, 0.35 * fade), 1.0, true)
-		Neon.circle(self, x.parent_pos, x.parent_pos.distance_to(x.pos), Color(ring, 0.18 * fade), 0.4, 40)
+		_neon.add_arc(x.parent_pos, x.parent_pos.distance_to(x.pos), 0.0, TAU, Color(ring, 0.18 * fade), 0.4, 40)
 	if t < BattleSim.DT * 2.0 and not FxSettings.reduce_flashes:
 		draw_circle(x.pos, r * 1.6, Color(Palette.BLAST_CORE_A, 0.5))
 	draw_glow(x.pos, r * GLOW_SPREAD, Color(Palette.blast_core(u), GLOW_ALPHA * fade))
 	draw_glow(x.pos, r * HOT_SPREAD, Color(Palette.blast_core(u * 0.6), HOT_ALPHA * fade))
-	Neon.circle(self, x.pos, r, Color(ring, fade))
-	Neon.circle(self, x.pos, r * 1.25 + 10.0 * u, Color(ring, 0.25 * fade), 0.5)
+	_neon.add_arc(x.pos, r, 0.0, TAU, Color(ring, fade), 1.0, Neon.CIRCLE_SEGMENTS)
+	_neon.add_arc(x.pos, r * 1.25 + 10.0 * u, 0.0, TAU, Color(ring, 0.25 * fade), 0.5, Neon.CIRCLE_SEGMENTS)
 
 
 ## The cloud's rim (its true hit radius) and counter-rotating arcs; PlasmaLayer draws the fire.
 func _draw_plasma(x: SimExplosion, r: float, t: float, fade: float) -> void:
-	Neon.circle(self, x.pos, r, Color(Palette.PLASMA_A, fade), 1.0, 64)
+	_neon.add_arc(x.pos, r, 0.0, TAU, Color(Palette.PLASMA_A, fade), 1.0, 64)
 	for k: int in 3:
 		var rr := r * (0.45 + 0.17 * float(k))
 		var a0 := t * (1.5 + float(k)) * (1.0 if k % 2 == 0 else -1.0)
-		Neon.arc(self, x.pos, rr, a0, a0 + PI * 0.6, Color(Palette.PLASMA_B, 0.6 * fade), 0.5, 16)
-		Neon.arc(self, x.pos, rr, a0 + PI, a0 + PI * 1.6, Color(Palette.PLASMA_B, 0.6 * fade), 0.5, 16)
+		_neon.add_arc(x.pos, rr, a0, a0 + PI * 0.6, Color(Palette.PLASMA_B, 0.6 * fade), 0.5, 16)
+		_neon.add_arc(x.pos, rr, a0 + PI, a0 + PI * 1.6, Color(Palette.PLASMA_B, 0.6 * fade), 0.5, 16)
 
 
 func _draw_pulse(p: Pulse) -> void:
@@ -308,12 +313,12 @@ func _draw_pulse(p: Pulse) -> void:
 		PulseKind.MUZZLE:
 			draw_circle(p.pos, p.size * (1.0 - k), Color(p.color, 0.8 * (1.0 - k)))
 		PulseKind.DRY:
-			Neon.circle(self, p.pos, p.size * (0.5 + k), Color(p.color, 1.0 - k), 0.6, 24)
+			_neon.add_arc(p.pos, p.size * (0.5 + k), 0.0, TAU, Color(p.color, 1.0 - k), 0.6, 24)
 		PulseKind.SPLIT:
 			draw_circle(p.pos, p.size * (1.0 - k) * 0.6, flash_color(p.color, 0.8 * (1.0 - k)))
-			Neon.circle(self, p.pos, p.size * (0.3 + 1.4 * k), Color(p.color, 1.0 - k), 0.7, 32)
+			_neon.add_arc(p.pos, p.size * (0.3 + 1.4 * k), 0.0, TAU, Color(p.color, 1.0 - k), 0.7, 32)
 		PulseKind.HIT:
-			Neon.circle(self, p.pos, p.size * (0.4 + 0.8 * k), Color(p.color, 1.0 - k), 0.6, 6)
+			_neon.add_arc(p.pos, p.size * (0.4 + 0.8 * k), 0.0, TAU, Color(p.color, 1.0 - k), 0.6, 6)
 			for i: int in 6:
 				var dir := Vector2.from_angle(TAU * float(i) / 6.0 + p.spin)
 				draw_line(p.pos + dir * 10.0 * (1.0 + k), p.pos + dir * 18.0 * (1.0 + k), Color(Palette.BLAST_CORE_B, 1.0 - k), 1.5, true)
@@ -326,15 +331,17 @@ func _draw_pulse(p: Pulse) -> void:
 			_draw_arc(p, k)
 		PulseKind.RING:
 			draw_circle(p.pos, p.size * k, Color(p.color, 0.12 * (1.0 - k)))
-			Neon.circle(self, p.pos, maxf(1.0, p.size * k), Color(p.color, 1.0 - k), 0.8, 48)
+			_neon.add_arc(p.pos, maxf(1.0, p.size * k), 0.0, TAU, Color(p.color, 1.0 - k), 0.8, 48)
 		PulseKind.TEXT:
 			# Popups and combo labels in the stroke font (DESIGN §11); `size` is the cap height.
 			var alpha := 1.0 - k * k
 			var height := p.size * TEXT_HEIGHT_SHARE * (punch(p.age) if p.family >= 0 else 1.0)
-			VectorFont.draw_centered(self, p.text, p.pos + Vector2(0.0, -POINTS_RISE * k), height, Color(p.color, alpha))
+			var at := p.pos + Vector2(0.0, -POINTS_RISE * k)
+			VectorFont.add_to(_neon, p.text, at - Vector2(VectorFont.measure(p.text, height) * 0.5, height * 0.5), height,
+				Color(p.color, alpha))
 		PulseKind.CITY:
 			draw_circle(p.pos, p.size * (0.4 + k), Color(p.color, 0.35 * (1.0 - k)))
-			Neon.circle(self, p.pos, p.size * (0.4 + 1.2 * k), Color(Palette.BLAST_CORE_C, 1.0 - k))
+			_neon.add_arc(p.pos, p.size * (0.4 + 1.2 * k), 0.0, TAU, Color(Palette.BLAST_CORE_C, 1.0 - k), 1.0, Neon.CIRCLE_SEGMENTS)
 
 
 ## The shared radial glow: bright centre, smooth falloff to nothing at the edge.

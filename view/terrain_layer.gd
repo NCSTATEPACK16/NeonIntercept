@@ -48,12 +48,17 @@ func _draw() -> void:
 	fill.append(Vector2(ridge[ridge.size() - 1].x, bottom))
 	fill.append(Vector2(ridge[0].x, bottom))
 	draw_colored_polygon(fill, Palette.TERRAIN_FILL)
+	# The whole grid is one multiline (DESIGN §16 draw calls).
+	var grid := PackedVector2Array()
 	for y: float in GRID_ROWS:
-		draw_line(Vector2(view_rect.position.x, y), Vector2(view_rect.end.x, y), Palette.GRID, 1.0)
+		grid.append(Vector2(view_rect.position.x, y))
+		grid.append(Vector2(view_rect.end.x, y))
 	var span := view_rect.size.x * 1.5
 	var n := int(span / GRID_SPACING)
 	for i: int in range(-n, n + 1):
 		var foot := Vector2(GRID_VANISH.x + float(i) * GRID_SPACING * 2.2, bottom)
 		var top := GRID_VANISH.lerp(foot, (GRID_ROWS[0] - GRID_VANISH.y) / (bottom - GRID_VANISH.y))
-		draw_line(top, foot, Palette.GRID, 1.0)
+		grid.append(top)
+		grid.append(foot)
+	draw_multiline(grid, Palette.GRID, 1.0)
 	Neon.polyline(self, ridge, Palette.TERRAIN_EDGE)

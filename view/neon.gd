@@ -5,6 +5,8 @@ extends RefCounted
 
 const WIDTHS: Array[float] = [7.0, 3.5, 1.5]
 const ALPHAS: Array[float] = [0.10, 0.30, 1.0]
+## Default segment count for a full circle.
+const CIRCLE_SEGMENTS := 48
 
 
 static func polyline(ci: CanvasItem, points: PackedVector2Array, color: Color, scale: float = 1.0) -> void:

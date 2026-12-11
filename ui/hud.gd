@@ -27,6 +27,8 @@ const ALARM_HZ := 1.4
 const ALARM_ALPHA := 0.32
 const ALARM_DEPTH := 90.0
 const ALARM_BANDS := 6
+## Show-FPS readout (settings): bottom-right of the safe area, small.
+const FPS_HEIGHT := 14.0
 
 var run: RunController
 var safe_rect: Rect2 = Rect2(Vector2.ZERO, Catalog.FIELD_SIZE)
@@ -35,6 +37,7 @@ var shown_score: float = 0.0
 var _last_sim: BattleSim = null
 var banner_color: Color = Palette.CITY_LINE
 var _alarm_clock: float = 0.0
+var show_fps: bool = false
 
 @onready var score_label: Label = $Score
 @onready var wave_label: Label = $Wave
@@ -167,6 +170,13 @@ func _draw() -> void:
 	if not banner_label.text.is_empty():
 		var banner_rect := Rect2(banner_label.position, banner_label.size)
 		VectorFont.draw_centered(self, banner_label.text, banner_rect.get_center(), BANNER_HEIGHT, banner_color)
+	if show_fps:
+		VectorFont.draw_right(self, fps_text(Engine.get_frames_per_second()),
+			Vector2(safe_rect.end.x - MARGIN, safe_rect.end.y - MARGIN - FPS_HEIGHT), FPS_HEIGHT, Palette.HUD_TEXT)
+
+
+static func fps_text(fps: float) -> String:
+	return "FPS %d" % roundi(fps)
 
 
 ## "WAVE 3 / 15", "DAILY  WAVE 3 / 15" or "ENDLESS  WAVE 17".

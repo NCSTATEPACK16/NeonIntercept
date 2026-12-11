@@ -30,8 +30,17 @@ const COLLAPSE_SHEAR := 0.35
 const CRACK_SECONDS := 0.7
 const CRACK_LINES := 5
 const CRACK_JITTER := 9.0
+## Batched detail strokes: lit windows, and thin lines (dome lattice, dish mast, EMP sparks).
+const WINDOW_WIDTH := 2.0
+const THIN_WIDTH := 1.25
 
 var _skylines: Array[CitySkyline] = []
+var _neon: NeonBatch = NeonBatch.new()
+var _windows: PackedVector2Array = PackedVector2Array()
+var _thin: PackedVector2Array = PackedVector2Array()
+var _thin_colors: PackedColorArray = PackedColorArray()
+var _dots: Array[Rect2] = []
+var _dot_colors: PackedColorArray = PackedColorArray()
 var _skyline_seeds: Array[int] = []
 ## Per city: alive last frame, when it fell, shield charges last frame, when it last cracked.
 var _was_alive: Array[bool] = []
@@ -58,6 +67,8 @@ func _draw() -> void:
 	if s == null:
 		return
 	_ensure_skylines(s)
+	# Fills draw as they come; neon tubes, thin lines, windows and dots are gathered and drawn
+	# once at the end (DESIGN §16: a handful of draw calls for every structure on the ground).
 	for c: SimCity in s.cities:
 		_draw_city(c, _skylines[c.index], _rise(s, c))
 		var fall := collapse_progress(c.index)
@@ -72,6 +83,34 @@ func _draw() -> void:
 		_draw_silo(s, b)
 	for k: int in s.mods.turret_count():
 		_draw_turret(s, k)
+	_flush()
+
+
+func _thin_line(a: Vector2, b: Vector2, color: Color) -> void:
+	_thin.append(a)
+	_thin.append(b)
+	_thin_colors.append(color)
+
+
+## A small glowing light (antenna tip, ember), drawn as a square so it batches.
+func _dot(at: Vector2, radius: float, color: Color) -> void:
+	_dots.append(Rect2(at - Vector2(radius, radius), Vector2(radius, radius) * 2.0))
+	_dot_colors.append(color)
+
+
+func _flush() -> void:
+	if not _windows.is_empty():
+		draw_multiline(_windows, Color(Palette.CITY_WINDOW, 0.75), WINDOW_WIDTH)
+	_neon.flush(self)
+	if not _thin.is_empty():
+		draw_multiline_colors(_thin, _thin_colors, THIN_WIDTH, true)
+	for i: int in _dots.size():
+		draw_rect(_dots[i], _dot_colors[i])
+	_windows.clear()
+	_thin.clear()
+	_thin_colors.clear()
+	_dots.clear()
+	_dot_colors.clear()
 
 
 ## Notices cities that just fell or whose shield just took a hit (view-side, no sim state).
@@ -117,8 +156,8 @@ func _draw_collapse(c: SimCity, sky: CitySkyline, k: float) -> void:
 	var lean := COLLAPSE_SHEAR * k * (1.0 if c.index % 2 == 0 else -1.0)
 	var xf := Transform2D(Vector2(1.0, 0.0), Vector2(lean, squash), base + Vector2(0.0, COLLAPSE_DROP * k * k))
 	var tint := Palette.CITY_LINE.lerp(Palette.BLAST_CORE_C, minf(k * 2.0, 1.0))
-	Neon.polyline(self, xf * sky.outline, Color(tint, 1.0 - k), 0.8)
-	Neon.polyline(self, xf * sky.antennas, Color(tint, (1.0 - k) * 0.7), 0.6)
+	_neon.add_polyline(xf * sky.outline, Color(tint, 1.0 - k), 0.8)
+	_neon.add_polyline(xf * sky.antennas, Color(tint, (1.0 - k) * 0.7), 0.6)
 
 
 ## Cracks fan out from the dome's crown and fade.
@@ -135,7 +174,7 @@ func _draw_cracks(c: SimCity, k: float) -> void:
 			var wobble := sin(float(i * 7 + j * 13 + c.index)) * CRACK_JITTER * f
 			var dir := Vector2.from_angle(ang)
 			pts.append(top + dir * reach * f + dir.orthogonal() * wobble)
-		Neon.polyline(self, pts, Color(Palette.BLAST_CORE_A.lerp(Palette.SHIELD, k), alpha), 0.5)
+		_neon.add_polyline(pts, Color(Palette.BLAST_CORE_A.lerp(Palette.SHIELD, k), alpha), 0.5)
 
 
 ## 0 → 1 over RISE_SECONDS after a Rebuild City (1 = standing).
@@ -155,7 +194,7 @@ func _draw_dome(c: SimCity) -> void:
 	for i: int in 25:
 		pts.append(base + Vector2.from_angle(PI + PI * float(i) / 24.0) * DOME_RADIUS)
 	draw_colored_polygon(pts, Color(Palette.SHIELD, 0.07 * strength))
-	Neon.polyline(self, pts, color, 0.6)
+	_neon.add_polyline(pts, color, 0.6)
 	for row: int in range(1, DOME_ROWS + 1):
 		var r := DOME_RADIUS * float(row) / float(DOME_ROWS + 1)
 		var a0 := PI + 0.15 * float(row)
@@ -163,8 +202,8 @@ func _draw_dome(c: SimCity) -> void:
 			var a := a0 + PI * float(k) / 6.0
 			if a > TAU:
 				break
-			draw_line(base + Vector2.from_angle(a) * r, base + Vector2.from_angle(a + PI / 12.0) * (r + 8.0),
-				Color(Palette.SHIELD, 0.35 * strength * shimmer), 1.0, true)
+			_thin_line(base + Vector2.from_angle(a) * r, base + Vector2.from_angle(a + PI / 12.0) * (r + 8.0),
+				Color(Palette.SHIELD, 0.35 * strength * shimmer))
 
 
 ## Auto-CIWS turret on its ridge mount, barrel tracking the nearest threat.
@@ -180,9 +219,9 @@ func _draw_turret(s: BattleSim, k: int) -> void:
 	var body := PackedVector2Array([at + Vector2(-TURRET_BASE, 6.0), at + Vector2(-TURRET_BASE * 0.6, -6.0),
 		at + Vector2(TURRET_BASE * 0.6, -6.0), at + Vector2(TURRET_BASE, 6.0)])
 	draw_colored_polygon(body, Palette.TERRAIN_FILL)
-	Neon.polyline(self, body, Palette.TRACER, 0.6)
+	_neon.add_polyline(body, Palette.TRACER, 0.6)
 	var pivot := at + Vector2(0.0, -6.0)
-	Neon.line(self, pivot, pivot + aim * TURRET_BARREL, Palette.TRACER, 0.6)
+	_neon.add_line(pivot, pivot + aim * TURRET_BARREL, Palette.TRACER, 0.6)
 
 
 func _ensure_skylines(s: BattleSim) -> void:
@@ -205,22 +244,22 @@ func _draw_city(c: SimCity, sky: CitySkyline, rise: float = 1.0) -> void:
 		var grown := Transform2D(Vector2(1.0, 0.0), Vector2(0.0, maxf(rise, 0.02)), base)
 		draw_colored_polygon(xf * sky.rubble, Color(Palette.TERRAIN_FILL, 0.95))
 		draw_colored_polygon(grown * sky.outline, Color(Palette.TERRAIN_FILL, 0.95))
-		Neon.polyline(self, grown * sky.outline, Palette.CITY_LINE.lerp(Palette.BLAST_CORE_A, 1.0 - rise), 0.8)
+		_neon.add_polyline(grown * sky.outline, Palette.CITY_LINE.lerp(Palette.BLAST_CORE_A, 1.0 - rise), 0.8)
 		return
 	if c.alive:
 		draw_colored_polygon(xf * sky.outline, Color(Palette.TERRAIN_FILL, 0.95))
-		Neon.polyline(self, xf * sky.outline, Palette.CITY_LINE, 0.8)
-		draw_multiline(xf * sky.windows, Color(Palette.CITY_WINDOW, 0.75), 2.0)
-		Neon.polyline(self, xf * sky.antennas, Palette.CITY_LINE, 0.6)
+		_neon.add_polyline(xf * sky.outline, Palette.CITY_LINE, 0.8)
+		_windows.append_array(xf * sky.windows)
+		_neon.add_polyline(xf * sky.antennas, Palette.CITY_LINE, 0.6)
 		for tip: Vector2 in sky.tips:
 			var blink := 0.5 + 0.5 * sin(anim_time * 3.0 + float(c.index))
-			draw_circle(xf * tip, 2.0, Color(Palette.HUD_WARN, 0.4 + 0.6 * blink))
+			_dot(xf * tip, 2.0, Color(Palette.HUD_WARN, 0.4 + 0.6 * blink))
 	else:
 		draw_colored_polygon(xf * sky.rubble, Color(Palette.TERRAIN_FILL, 0.95))
-		Neon.polyline(self, xf * sky.rubble, Palette.CITY_DEAD, 0.8)
+		_neon.add_polyline(xf * sky.rubble, Palette.CITY_DEAD, 0.8)
 		for i: int in range(1, sky.rubble.size() - 1, 2):
 			var glow := 0.35 + 0.25 * sin(anim_time * 2.0 + float(i))
-			draw_circle(xf * sky.rubble[i], 2.4, Color(Palette.BLAST_CORE_C, glow + 0.2))
+			_dot(xf * sky.rubble[i], 2.4, Color(Palette.BLAST_CORE_C, glow + 0.2))
 
 
 func _silo_color(s: BattleSim, b: SimBattery) -> Color:
@@ -243,23 +282,23 @@ func _draw_silo(s: BattleSim, b: SimBattery) -> void:
 		var broken := PackedVector2Array([Vector2(x - 40.0, SILO_BASE_Y), Vector2(x - 22.0, SILO_TOP_Y + 8.0),
 			Vector2(x - 6.0, SILO_TOP_Y + 14.0), Vector2(x + 8.0, SILO_TOP_Y + 4.0), Vector2(x + 26.0, SILO_TOP_Y + 12.0),
 			Vector2(x + 40.0, SILO_BASE_Y)])
-		Neon.polyline(self, broken, color)
+		_neon.add_polyline(broken, color)
 	else:
-		Neon.polyline(self, body, color)
+		_neon.add_polyline(body, color)
 		# Radar dish on the roof.
 		var dish_angle := sin(anim_time * 1.4 + float(b.index) * 2.0) * 0.5
 		var dish_c := Vector2(x + 12.0, SILO_TOP_Y - 6.0)
-		Neon.arc(self, dish_c, 7.0, PI + dish_angle, TAU + dish_angle, color, 0.6, 10)
-		draw_line(dish_c, Vector2(x + 12.0, SILO_TOP_Y), color, 1.5, true)
+		_neon.add_arc(dish_c, 7.0, PI + dish_angle, TAU + dish_angle, color, 0.6, 10)
+		_thin_line(dish_c, Vector2(x + 12.0, SILO_TOP_Y), color)
 		# Launch rail.
-		Neon.line(self, Vector2(x - 8.0, SILO_TOP_Y), Vector2(x - 8.0, Catalog.LAUNCH_Y - 4.0), color, 0.6)
+		_neon.add_line(Vector2(x - 8.0, SILO_TOP_Y), Vector2(x - 8.0, Catalog.LAUNCH_Y - 4.0), color, 0.6)
 	var cd_total := s.cooldown_ticks_for(b.index)
 	if b.cooldown_ticks > 0 and not b.offline:
 		var f := b.reload_fraction(cd_total)
-		Neon.arc(self, Vector2(x, SILO_BASE_Y - 8.0), RELOAD_RADIUS, PI, PI + PI * f, Palette.battery_color(b.def.kind), 0.6, 24)
+		_neon.add_arc(Vector2(x, SILO_BASE_Y - 8.0), RELOAD_RADIUS, PI, PI + PI * f, Palette.battery_color(b.def.kind), 0.6, 24)
 	if b.is_emp_disabled():
 		var left := float(b.emp_ticks) / (Catalog.EMP_DISABLE_SECONDS / BattleSim.DT)
-		Neon.arc(self, Vector2(x, SILO_BASE_Y - 8.0), RELOAD_RADIUS + 6.0, -PI * 0.5, -PI * 0.5 + TAU * left,
+		_neon.add_arc(Vector2(x, SILO_BASE_Y - 8.0), RELOAD_RADIUS + 6.0, -PI * 0.5, -PI * 0.5 + TAU * left,
 			Palette.SILO_EMP, 0.6, 32)
 		_draw_emp_sparks(x)
 	if run != null and run.selector.armed == b.index:
@@ -275,8 +314,8 @@ func _draw_bracket(x: float, color: Color) -> void:
 	var r := x + 50.0
 	var t := SILO_TOP_Y - 18.0
 	var btm := PIP_TOP + 2.0 * (PIP_SIZE.y + 4.0) + 2.0
-	Neon.polyline(self, PackedVector2Array([Vector2(l + 12.0, t), Vector2(l, t), Vector2(l, btm), Vector2(l + 12.0, btm)]), c, 0.8)
-	Neon.polyline(self, PackedVector2Array([Vector2(r - 12.0, t), Vector2(r, t), Vector2(r, btm), Vector2(r - 12.0, btm)]), c, 0.8)
+	_neon.add_polyline(PackedVector2Array([Vector2(l + 12.0, t), Vector2(l, t), Vector2(l, btm), Vector2(l + 12.0, btm)]), c, 0.8)
+	_neon.add_polyline(PackedVector2Array([Vector2(r - 12.0, t), Vector2(r, t), Vector2(r, btm), Vector2(r - 12.0, btm)]), c, 0.8)
 
 
 func _draw_pips(b: SimBattery) -> void:
@@ -332,4 +371,5 @@ func _draw_emp_sparks(x: float) -> void:
 		var c := Vector2(x, SILO_BASE_Y - 14.0) + Vector2.from_angle(a) * r
 		var mid := c + Vector2.from_angle(a + 1.7) * 6.0
 		var end := mid + Vector2.from_angle(a - 0.9) * 7.0
-		draw_polyline(PackedVector2Array([c, mid, end]), Color(Palette.SILO_EMP, 0.9), 1.5, true)
+		_thin_line(c, mid, Color(Palette.SILO_EMP, 0.9))
+		_thin_line(mid, end, Color(Palette.SILO_EMP, 0.9))

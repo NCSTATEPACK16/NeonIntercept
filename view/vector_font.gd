@@ -114,7 +114,15 @@ static func tube_scale(height: float) -> float:
 
 
 ## Draws `text` with its top-left corner at `origin`.
+## The whole string is one NeonBatch: three draw calls however long it is (DESIGN §16).
 static func draw(ci: CanvasItem, text: String, origin: Vector2, height: float, color: Color) -> void:
+	var batch := NeonBatch.new()
+	add_to(batch, text, origin, height, color)
+	batch.flush(ci)
+
+
+## Adds `text`'s strokes to `batch` (callers drawing several strings flush once).
+static func add_to(batch: NeonBatch, text: String, origin: Vector2, height: float, color: Color) -> void:
 	var unit := height / CELL.y
 	var tube := tube_scale(height)
 	var x := origin.x
@@ -126,7 +134,7 @@ static func draw(ci: CanvasItem, text: String, origin: Vector2, height: float, c
 				pts.append(Vector2(x + p.x * unit, origin.y + p.y * unit))
 			if pts.size() == 2 and pts[0].is_equal_approx(pts[1]):
 				pts[1] += Vector2(0.01, 0.0)
-			Neon.polyline(ci, pts, color, tube)
+			batch.add_polyline(pts, color, tube)
 		x += advance(c) * unit
 
 

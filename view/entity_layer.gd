@@ -107,7 +107,23 @@ func clear_ghosts() -> void:
 	_live_colors.clear()
 
 
+## Draw-call batches (DESIGN §16), flushed at the end of _draw in this order: trails and smoke,
+## then body fills, then neon outlines, then thin details (lines, beams, brackets).
+var _trails: FillBatch = FillBatch.new()
+var _fills: FillBatch = FillBatch.new()
+var _neon: NeonBatch = NeonBatch.new()
+var _details: LineBatch = LineBatch.new()
+
+
 func _draw() -> void:
+	_draw_all()
+	_trails.flush(self)
+	_fills.flush(self)
+	_neon.flush(self)
+	_details.flush(self)
+
+
+func _draw_all() -> void:
 	for g: Ghost in _ghosts:
 		var fade := 1.0 - g.age / INTERCEPTOR_TRAIL_SECONDS
 		_draw_tapered(g.points, Color(g.color, INTERCEPTOR_TRAIL_ALPHA * fade))
@@ -158,7 +174,7 @@ func _draw_predicted_path(e: SimEnemy) -> void:
 		var at := e.predict(i * RADAR_STEP_TICKS, BattleSim.DT)
 		if at.distance_to(prev) < 0.5:
 			break
-		draw_circle(at, 1.4, color)
+		_fills.add_circle(at, 1.4, color)
 		prev = at
 
 
@@ -169,11 +185,11 @@ func _draw_frost(e: SimEnemy) -> void:
 	var hex := PackedVector2Array()
 	for k: int in 7:
 		hex.append(e.pos + Vector2.from_angle(TAU * float(k) / 6.0 + PI / 6.0) * r)
-	draw_circle(e.pos, r, Color(Palette.CRYO, 0.16 * fade))
-	draw_polyline(hex, Color(Palette.CRYO, 0.85 * fade), 1.5, true)
+	_fills.add_circle(e.pos, r, Color(Palette.CRYO, 0.16 * fade))
+	_details.add_polyline(hex, Color(Palette.CRYO, 0.85 * fade), 1.5)
 	for k: int in 6:
 		var dir := Vector2.from_angle(TAU * float(k) / 6.0)
-		draw_line(e.pos + dir * r, e.pos + dir * (r + FROST_SPOKE), Color(Palette.CRYO, 0.7 * fade), 1.2, true)
+		_details.add_line(e.pos + dir * r, e.pos + dir * (r + FROST_SPOKE), Color(Palette.CRYO, 0.7 * fade), 1.2)
 
 
 ## The last INTERCEPTOR_TRAIL_SECONDS of an interceptor's path, tail first.
@@ -191,7 +207,7 @@ static func interceptor_trail(it: SimInterceptor) -> PackedVector2Array:
 func _draw_tapered(pts: PackedVector2Array, color: Color) -> void:
 	if pts.size() < 2:
 		return
-	Neon.trail(self, pts, Color(color, color.a * 0.28), 5.0)
+	_trails.add_fading_strip(pts, Color(color, color.a * 0.28), 5.0)
 	var n := pts.size() - 1
 	var chunks := TAPER_WIDTHS.size()
 	for c: int in chunks:
@@ -201,7 +217,7 @@ func _draw_tapered(pts: PackedVector2Array, color: Color) -> void:
 		var colors := PackedColorArray()
 		for i: int in seg.size():
 			colors.append(Color(color, color.a * float(a + i) / float(n)))
-		draw_polyline_colors(seg, colors, TAPER_WIDTHS[c], true)
+		_trails.add_strip(seg, colors, TAPER_WIDTHS[c])
 
 
 func _dir(e: SimEnemy) -> Vector2:
@@ -215,16 +231,16 @@ func _draw_smoke(e: SimEnemy, color: Color, width_scale: float) -> void:
 	var tail := e.origin if travelled.length() <= reach else e.pos - travelled.normalized() * reach
 	var trail := PackedVector2Array([tail, tail.lerp(e.pos, 0.6), e.pos])
 	var colors := PackedColorArray([Color(color, 0.0), Color(color, 0.12), Color(color, 0.45)])
-	draw_polyline_colors(trail, colors, SMOKE_WIDTH * 2.5 * width_scale, true)
-	draw_polyline_colors(trail, PackedColorArray([Color(color, 0.0), Color(color, 0.35), Color(color, 0.9)]), 1.2, true)
+	_trails.add_strip(trail, colors, SMOKE_WIDTH * 2.5 * width_scale)
+	_trails.add_strip(trail, PackedColorArray([Color(color, 0.0), Color(color, 0.35), Color(color, 0.9)]), 1.2)
 
 
 func _draw_arrowhead(at: Vector2, dir: Vector2, color: Color, scale: float) -> void:
 	var perp := dir.orthogonal()
 	var head := PackedVector2Array([at + dir * ICBM_TIP * scale, at - dir * ICBM_BACK * scale + perp * ICBM_HALF * scale,
 		at - dir * (ICBM_BACK * 0.4 * scale), at - dir * ICBM_BACK * scale - perp * ICBM_HALF * scale])
-	draw_colored_polygon(head, Color(color, 0.35))
-	Neon.closed(self, head, color, 0.7)
+	_fills.add_polygon(head, Color(color, 0.35))
+	_neon.add_closed(head, color, 0.7)
 
 
 ## Amber tri-cluster: three small warheads circling a shared core, a thick amber trail and a
@@ -237,11 +253,11 @@ func _draw_mirv(e: SimEnemy) -> void:
 	for k: int in 3:
 		var off := Vector2.from_angle(spin + TAU * float(k) / 3.0) * MIRV_CLUSTER * 0.55
 		_draw_arrowhead(e.pos + off, dir, color, 0.8)
-	draw_circle(e.pos, 3.0, Color(Palette.BLAST_CORE_B, 0.9))
+	_fills.add_circle(e.pos, 3.0, Color(Palette.BLAST_CORE_B, 0.9))
 	var mirv := e as SimMirv
 	if mirv != null:
 		var left := clampf((mirv.split_y() - e.pos.y) / mirv.split_y(), 0.0, 1.0)
-		Neon.circle(self, e.pos, MIRV_CLUSTER + 4.0 + 22.0 * left, Color(color, 0.25 + 0.5 * (1.0 - left)), 0.45, 24)
+		_neon.add_arc(e.pos, MIRV_CLUSTER + 4.0 + 22.0 * left, 0.0, TAU, Color(color, 0.25 + 0.5 * (1.0 - left)), 0.45, 24)
 
 
 ## Orange armoured hexagon with plate seams; cracked plates (and sparks) after the first hit.
@@ -253,21 +269,21 @@ func _draw_bunker(e: SimEnemy) -> void:
 	var hex := PackedVector2Array()
 	for k: int in 6:
 		hex.append(e.pos + Vector2.from_angle(rot + TAU * float(k) / 6.0) * BUNKER_SIZE)
-	draw_colored_polygon(hex, Color(color, 0.28))
-	Neon.closed(self, hex, color, 0.9)
+	_fills.add_polygon(hex, Color(color, 0.28))
+	_neon.add_closed(hex, color, 0.9)
 	var inner := PackedVector2Array()
 	for k: int in 6:
 		inner.append(e.pos + Vector2.from_angle(rot + TAU * float(k) / 6.0) * BUNKER_SIZE * 0.5)
-	Neon.closed(self, inner, Color(color, 0.7), 0.5)
-	draw_circle(e.pos + dir * 4.0, 2.5, Color(Palette.BLAST_CORE_B, 0.9))
+	_neon.add_closed(inner, Color(color, 0.7), 0.5)
+	_fills.add_circle(e.pos + dir * 4.0, 2.5, Color(Palette.BLAST_CORE_B, 0.9))
 	if e.is_damaged():
 		var crack := Palette.BLAST_CORE_B
 		for k: int in [0, 2, 4]:
 			var a := e.pos + Vector2.from_angle(rot + TAU * float(k) / 6.0) * BUNKER_SIZE
 			var mid := e.pos + Vector2.from_angle(rot + TAU * float(k) / 6.0 + 0.35) * BUNKER_SIZE * 0.55
-			draw_polyline(PackedVector2Array([a, mid, e.pos]), Color(crack, 0.85), 1.5, true)
+			_details.add_polyline(PackedVector2Array([a, mid, e.pos]), Color(crack, 0.85), 1.5)
 		var flick := 0.5 + 0.5 * sin(anim_time * 23.0 + float(e.id))
-		draw_circle(e.pos - dir * BUNKER_SIZE, 2.0 + 2.0 * flick, Color(crack, 0.6 * flick))
+		_fills.add_circle(e.pos - dir * BUNKER_SIZE, 2.0 + 2.0 * flick, Color(crack, 0.6 * flick))
 
 
 ## Grey chevron on a faint curved vapour trail. Off radar it vanishes, except for a flickering
@@ -284,17 +300,17 @@ func _draw_glider(g: SimGlider) -> void:
 		var pts := PackedVector2Array()
 		for i: int in GLIDER_TRAIL_SAMPLES + 1:
 			pts.append(g.point_at(g.u * float(i) / float(GLIDER_TRAIL_SAMPLES)))
-		Neon.trail(self, pts, Color(color, 0.35), 4.0)
-		draw_colored_polygon(chevron, Color(color, 0.3))
-		Neon.closed(self, chevron, color, 0.8)
-		draw_circle(g.pos + dir * 2.0, 2.0, Color(Palette.HUD_TEXT, 0.9))
+		_trails.add_fading_strip(pts, Color(color, 0.35), 4.0)
+		_fills.add_polygon(chevron, Color(color, 0.3))
+		_neon.add_closed(chevron, color, 0.8)
+		_fills.add_circle(g.pos + dir * 2.0, 2.0, Color(Palette.HUD_TEXT, 0.9))
 	elif g.is_shimmering():
 		var flick := 0.5 + 0.5 * sin(anim_time * 40.0 + float(g.id))
 		var jitter := perp * sin(anim_time * 63.0) * 2.0
 		var ghost := PackedVector2Array()
 		for p: Vector2 in chevron:
 			ghost.append(p + jitter)
-		Neon.closed(self, ghost, Color(color, 0.25 + 0.3 * flick), 0.5)
+		_neon.add_closed(ghost, Color(color, 0.25 + 0.3 * flick), 0.5)
 
 
 ## Green diamond with two spinning rotor arcs; a dashed line to its silo once it dives.
@@ -304,14 +320,14 @@ func _draw_drone(d: SimDrone) -> void:
 	var color := Palette.threat(Palette.ENEMY_EMP)
 	var diamond := PackedVector2Array([d.pos + Vector2(0.0, -DRONE_SIZE), d.pos + Vector2(DRONE_SIZE, 0.0),
 		d.pos + Vector2(0.0, DRONE_SIZE), d.pos + Vector2(-DRONE_SIZE, 0.0)])
-	draw_colored_polygon(diamond, Color(color, 0.25))
-	Neon.closed(self, diamond, color, 0.8)
-	draw_circle(d.pos, 3.0, Color(Palette.BLAST_CORE_A, 0.9))
+	_fills.add_polygon(diamond, Color(color, 0.25))
+	_neon.add_closed(diamond, color, 0.8)
+	_fills.add_circle(d.pos, 3.0, Color(Palette.BLAST_CORE_A, 0.9))
 	var spin := anim_time * ROTOR_SPIN + float(d.id)
 	for side: float in [-1.0, 1.0]:
 		var hub := d.pos + Vector2(side * (DRONE_SIZE + ROTOR_RADIUS * 0.6), -DRONE_SIZE * 0.6)
-		Neon.arc(self, hub, ROTOR_RADIUS, spin * side, spin * side + PI * 0.7, color, 0.45, 10)
-		Neon.arc(self, hub, ROTOR_RADIUS, spin * side + PI, spin * side + PI * 1.7, color, 0.45, 10)
+		_neon.add_arc(hub, ROTOR_RADIUS, spin * side, spin * side + PI * 0.7, color, 0.45, 10)
+		_neon.add_arc(hub, ROTOR_RADIUS, spin * side + PI, spin * side + PI * 1.7, color, 0.45, 10)
 	if d.diving:
 		var to := d.target_point
 		var n := 12
@@ -319,10 +335,10 @@ func _draw_drone(d: SimDrone) -> void:
 			if i % 2 == 0:
 				var a := d.pos.lerp(to, float(i) / float(n))
 				var b := d.pos.lerp(to, float(i + 1) / float(n))
-				draw_line(a, b, Color(color, 0.35), 1.5, true)
+				_details.add_line(a, b, Color(color, 0.35), 1.5)
 	else:
 		var tail := d.pos - Vector2(d.direction, 0.0) * 46.0
-		draw_line(tail, d.pos - Vector2(d.direction, 0.0) * DRONE_SIZE, Color(color, 0.25), 3.0, true)
+		_details.add_line(tail, d.pos - Vector2(d.direction, 0.0) * DRONE_SIZE, Color(color, 0.25), 3.0)
 
 
 ## Magenta faceted hull, three hexagonal pods and a core under a rotating shield while pods stand.
@@ -333,30 +349,30 @@ func _draw_carrier(c: SimCarrier) -> void:
 	var hull := PackedVector2Array()
 	for v: Vector2 in CARRIER_HULL:
 		hull.append(c.pos + v)
-	draw_colored_polygon(hull, Color(color, 0.18))
-	Neon.closed(self, hull, color, 1.1)
+	_fills.add_polygon(hull, Color(color, 0.18))
+	_neon.add_closed(hull, color, 1.1)
 	for k: int in [1, 2, 3, 4, 7, 8]:
-		draw_line(c.pos, c.pos + CARRIER_HULL[k] * 0.8, Color(color, 0.35), 1.5, true)
+		_details.add_line(c.pos, c.pos + CARRIER_HULL[k] * 0.8, Color(color, 0.35), 1.5)
 	var thrust := 0.6 + 0.4 * sin(anim_time * 11.0)
 	for x: float in [-60.0, 60.0]:
 		var nozzle := c.pos + Vector2(x, -40.0)
-		draw_line(nozzle, nozzle + Vector2(0.0, -14.0 * thrust), Color(Palette.BLAST_CORE_B, 0.6), 4.0, true)
+		_details.add_line(nozzle, nozzle + Vector2(0.0, -14.0 * thrust), Color(Palette.BLAST_CORE_B, 0.6), 4.0)
 	for p: BossPart in c.parts:
 		if not p.is_core:
 			_draw_pod(c, p, color)
 	var core := c.core()
 	var at := c.part_pos(core)
 	var pulse := 0.5 + 0.5 * sin(anim_time * 5.0)
-	draw_circle(at, core.radius, Color(color, 0.25 + 0.15 * pulse))
-	draw_circle(at, core.radius * 0.45, Color(Palette.BLAST_CORE_A, 0.6 + 0.3 * pulse))
-	Neon.circle(self, at, core.radius, color, 0.8, 32)
+	_fills.add_circle(at, core.radius, Color(color, 0.25 + 0.15 * pulse))
+	_fills.add_circle(at, core.radius * 0.45, Color(Palette.BLAST_CORE_A, 0.6 + 0.3 * pulse))
+	_neon.add_arc(at, core.radius, 0.0, TAU, color, 0.8, 32)
 	_draw_hp_ticks(at + Vector2(0.0, -core.radius - 9.0), core.hp, core.max_hp, color)
 	if c.is_shielded():
 		var r := core.radius + SHIELD_GAP
 		var spin := anim_time * 1.3
 		for k: int in 6:
 			var a := spin + TAU * float(k) / 6.0
-			Neon.arc(self, at, r, a, a + TAU / 6.0 * 0.7, Color(Palette.CITY_LINE, 0.8), 0.5, 8)
+			_neon.add_arc(at, r, a, a + TAU / 6.0 * 0.7, Color(Palette.CITY_LINE, 0.8), 0.5, 8)
 
 
 ## Coral faceted lance pointing down: a front plate at the tip, two flank fins, the core in the
@@ -371,11 +387,11 @@ func _draw_lancer(l: SimLancer) -> void:
 	var body := PackedVector2Array()
 	for v: Vector2 in LANCER_BODY:
 		body.append(l.pos + v)
-	draw_colored_polygon(body, Color(color, 0.2))
-	Neon.closed(self, body, color, 1.0)
-	draw_line(l.pos + LANCER_BODY[0], l.pos + LANCER_BODY[5], Color(color, 0.4), 1.5, true)
+	_fills.add_polygon(body, Color(color, 0.2))
+	_neon.add_closed(body, color, 1.0)
+	_details.add_line(l.pos + LANCER_BODY[0], l.pos + LANCER_BODY[5], Color(color, 0.4), 1.5)
 	for k: int in [2, 8]:
-		draw_line(l.pos + LANCER_BODY[k], l.pos + LANCER_BODY[k] * Vector2(-0.2, 1.0) + Vector2(0.0, 30.0), Color(color, 0.3), 1.5, true)
+		_details.add_line(l.pos + LANCER_BODY[k], l.pos + LANCER_BODY[k] * Vector2(-0.2, 1.0) + Vector2(0.0, 30.0), Color(color, 0.3), 1.5)
 	var front := l.parts[SimLancer.FRONT]
 	_draw_plate(l.part_pos(front), PackedVector2Array([Vector2(0.0, -14.0), Vector2(15.0, -2.0), Vector2(9.0, 18.0),
 		Vector2(0.0, 26.0), Vector2(-9.0, 18.0), Vector2(-15.0, -2.0)]), front, color)
@@ -388,9 +404,9 @@ func _draw_lancer(l: SimLancer) -> void:
 	var at := l.part_pos(core)
 	var pulse := 0.5 + 0.5 * sin(anim_time * (4.0 + 10.0 * l.charge_fraction()))
 	var guarded := l.plates_standing() > 0
-	draw_circle(at, core.radius * 0.8, Color(color, 0.25 + 0.2 * pulse))
-	draw_circle(at, core.radius * 0.35, Color(Palette.BLAST_CORE_A, 0.5 + 0.4 * pulse))
-	Neon.circle(self, at, core.radius * 0.8, Color(Palette.CITY_LINE, 0.6) if guarded else color, 0.6, 24)
+	_fills.add_circle(at, core.radius * 0.8, Color(color, 0.25 + 0.2 * pulse))
+	_fills.add_circle(at, core.radius * 0.35, Color(Palette.BLAST_CORE_A, 0.5 + 0.4 * pulse))
+	_neon.add_arc(at, core.radius * 0.8, 0.0, TAU, Color(Palette.CITY_LINE, 0.6) if guarded else color, 0.6, 24)
 	_draw_hp_ticks(at + Vector2(0.0, -core.radius - 16.0), core.hp, core.max_hp, color)
 
 
@@ -399,12 +415,12 @@ func _draw_plate(at: Vector2, shape: PackedVector2Array, p: BossPart, color: Col
 	for v: Vector2 in shape:
 		pts.append(at + v)
 	if p.is_broken():
-		Neon.closed(self, pts, Color(Palette.CITY_DEAD, 0.8), 0.4)
+		_neon.add_closed(pts, Color(Palette.CITY_DEAD, 0.8), 0.4)
 		var flick := 0.5 + 0.5 * sin(anim_time * 17.0 + at.x)
-		draw_circle(at, 2.0 + 2.0 * flick, Color(Palette.BLAST_CORE_C, 0.5 * flick))
+		_fills.add_circle(at, 2.0 + 2.0 * flick, Color(Palette.BLAST_CORE_C, 0.5 * flick))
 		return
-	draw_colored_polygon(pts, Color(color, 0.4))
-	Neon.closed(self, pts, Palette.BLAST_CORE_B if p.hp < p.max_hp else color, 0.7)
+	_fills.add_polygon(pts, Color(color, 0.4))
+	_neon.add_closed(pts, Palette.BLAST_CORE_B if p.hp < p.max_hp else color, 0.7)
 	_draw_hp_ticks(at + Vector2(0.0, 2.0), p.hp, p.max_hp, Palette.HUD_TEXT)
 
 
@@ -415,15 +431,15 @@ func _draw_charge(l: SimLancer, city: Vector2, color: Color) -> void:
 	var crawl := fposmod(anim_time * 3.0, 1.0)
 	for i: int in n:
 		if (i + floori(crawl * 2.0)) % 2 == 0:
-			draw_line(from.lerp(city, float(i) / float(n)), from.lerp(city, float(i + 1) / float(n)),
-				Color(color, 0.25 + 0.6 * f), 1.0 + 3.0 * f, true)
-	Neon.arc(self, from, 12.0, -PI * 0.5, -PI * 0.5 + TAU * f, color, 0.6, 24)
+			_details.add_line(from.lerp(city, float(i) / float(n)), from.lerp(city, float(i + 1) / float(n)),
+				Color(color, 0.25 + 0.6 * f), 1.0 + 3.0 * f)
+	_neon.add_arc(from, 12.0, -PI * 0.5, -PI * 0.5 + TAU * f, color, 0.6, 24)
 	var blink := 0.5 + 0.5 * sin(anim_time * (6.0 + 20.0 * f))
 	var b := 30.0
 	for sx: float in [-1.0, 1.0]:
 		var corner := city + Vector2(sx * b, -b * 1.4)
-		draw_polyline(PackedVector2Array([corner + Vector2(-sx * 12.0, 0.0), corner, corner + Vector2(0.0, 12.0)]),
-			Color(color, 0.4 + 0.6 * blink), 2.0, true)
+		_details.add_polyline(PackedVector2Array([corner + Vector2(-sx * 12.0, 0.0), corner, corner + Vector2(0.0, 12.0)]),
+			Color(color, 0.4 + 0.6 * blink), 2.0)
 
 
 ## Acid-lime wide hull with blinking rim lights and an iris bay that opens to show the glowing core.
@@ -434,31 +450,31 @@ func _draw_mothership(m: SimMothership) -> void:
 	var hull := PackedVector2Array()
 	for v: Vector2 in MOTHERSHIP_HULL:
 		hull.append(m.pos + v)
-	draw_colored_polygon(hull, Color(color, 0.16))
-	Neon.closed(self, hull, color, 1.0)
-	draw_line(m.pos + Vector2(-140.0, -4.0), m.pos + Vector2(140.0, -4.0), Color(color, 0.3), 1.5, true)
+	_fills.add_polygon(hull, Color(color, 0.16))
+	_neon.add_closed(hull, color, 1.0)
+	_details.add_line(m.pos + Vector2(-140.0, -4.0), m.pos + Vector2(140.0, -4.0), Color(color, 0.3), 1.5)
 	for k: int in RIM_LIGHTS:
 		var u := float(k) / float(RIM_LIGHTS - 1)
 		var at := m.pos + Vector2(lerpf(-120.0, 120.0, u), -22.0 + 10.0 * absf(u - 0.5))
 		var on := fposmod(anim_time * 2.0 - u, 1.0) < 0.3
-		draw_circle(at, 2.5, Color(color, 0.95 if on else 0.3))
+		_fills.add_circle(at, 2.5, Color(color, 0.95 if on else 0.3))
 	var bay := m.core()
 	var c := m.part_pos(bay)
 	var f := m.bay_open_fraction()
-	draw_circle(c, bay.radius, Color(Palette.BG_TOP, 0.9))
+	_fills.add_circle(c, bay.radius, Color(Palette.BG_TOP, 0.9))
 	if f > 0.0:
 		var pulse := 0.5 + 0.5 * sin(anim_time * 12.0)
-		draw_circle(c, bay.radius * 0.9 * f, Color(color, 0.35 + 0.25 * pulse))
-		draw_circle(c, bay.radius * 0.4 * f, Color(Palette.BLAST_CORE_A, 0.8))
+		_fills.add_circle(c, bay.radius * 0.9 * f, Color(color, 0.35 + 0.25 * pulse))
+		_fills.add_circle(c, bay.radius * 0.4 * f, Color(Palette.BLAST_CORE_A, 0.8))
 	for k: int in IRIS_BLADES:
 		var a0 := TAU * float(k) / float(IRIS_BLADES) + anim_time * 0.4
 		var a1 := a0 + TAU / float(IRIS_BLADES)
 		var inner := bay.radius * f
 		var tip_pt := c + Vector2.from_angle((a0 + a1) * 0.5 + 0.5) * inner
 		var blade := PackedVector2Array([c + Vector2.from_angle(a0) * bay.radius, c + Vector2.from_angle(a1) * bay.radius, tip_pt])
-		draw_colored_polygon(blade, Color(color, 0.22))
-		draw_polyline(blade, Color(color, 0.7), 1.2, true)
-	Neon.circle(self, c, bay.radius, color, 0.8, 32)
+		_fills.add_polygon(blade, Color(color, 0.22))
+		_details.add_polyline(blade, Color(color, 0.7), 1.2)
+	_neon.add_arc(c, bay.radius, 0.0, TAU, color, 0.8, 32)
 	_draw_hp_ticks(c + Vector2(0.0, bay.radius + 9.0), bay.hp, bay.max_hp, color)
 
 
@@ -468,13 +484,13 @@ func _draw_pod(c: SimCarrier, p: BossPart, color: Color) -> void:
 	for k: int in POD_SIDES:
 		hex.append(at + Vector2.from_angle(TAU * float(k) / float(POD_SIDES) + PI / 6.0) * p.radius)
 	if p.is_broken():
-		Neon.closed(self, hex, Color(Palette.CITY_DEAD, 0.9), 0.5)
+		_neon.add_closed(hex, Color(Palette.CITY_DEAD, 0.9), 0.5)
 		var flick := 0.5 + 0.5 * sin(anim_time * 19.0 + p.offset.x)
-		draw_circle(at, 3.0 + 2.0 * flick, Color(Palette.BLAST_CORE_C, 0.5 * flick))
+		_fills.add_circle(at, 3.0 + 2.0 * flick, Color(Palette.BLAST_CORE_C, 0.5 * flick))
 		return
-	draw_colored_polygon(hex, Color(color, 0.35))
-	Neon.closed(self, hex, Palette.PLASMA_B, 0.8)
-	draw_circle(at, 4.0, Color(Palette.BLAST_CORE_A, 0.9))
+	_fills.add_polygon(hex, Color(color, 0.35))
+	_neon.add_closed(hex, Palette.PLASMA_B, 0.8)
+	_fills.add_circle(at, 4.0, Color(Palette.BLAST_CORE_A, 0.9))
 	_draw_hp_ticks(at + Vector2(0.0, p.radius + 8.0), p.hp, p.max_hp, color)
 
 
@@ -496,9 +512,9 @@ func _draw_interceptor(s: BattleSim, it: SimInterceptor) -> void:
 	_live_trails[it.id] = pts
 	_live_colors[it.id] = color
 	_draw_tapered(pts, Color(color, INTERCEPTOR_TRAIL_ALPHA))
-	draw_circle(it.pos, 3.0, Color(Palette.BLAST_CORE_A, 0.95))
-	draw_circle(it.pos, 6.0, Color(color, 0.25))
+	_fills.add_circle(it.pos, 3.0, Color(Palette.BLAST_CORE_A, 0.95))
+	_fills.add_circle(it.pos, 6.0, Color(color, 0.25))
 	var t := it.target
 	var mark := Color(color, 0.7)
-	draw_line(t + Vector2(-TARGET_MARK, -TARGET_MARK), t + Vector2(TARGET_MARK, TARGET_MARK), mark, 1.5, true)
-	draw_line(t + Vector2(-TARGET_MARK, TARGET_MARK), t + Vector2(TARGET_MARK, -TARGET_MARK), mark, 1.5, true)
+	_details.add_line(t + Vector2(-TARGET_MARK, -TARGET_MARK), t + Vector2(TARGET_MARK, TARGET_MARK), mark, 1.5)
+	_details.add_line(t + Vector2(-TARGET_MARK, TARGET_MARK), t + Vector2(TARGET_MARK, -TARGET_MARK), mark, 1.5)
