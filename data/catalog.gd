@@ -153,6 +153,10 @@ const DRAFT_REROLLS_PER_RUN := 1
 ## Auto-CIWS turret mounts on the ridge (DESIGN §3): the first turret, then the second.
 const CIWS_MOUNT_XS: Array[float] = [620.0, 820.0]
 const CIWS_MOUNT_Y := 962.0
+## EMP Hardening drone burst lifecycle (radius and damage come from the upgrade's params).
+const DRONE_BURST_GROW := 0.18
+const DRONE_BURST_HOLD := 0.10
+const DRONE_BURST_FADE := 0.30
 
 static func weapons() -> Array[WeaponDef]:
 	var out: Array[WeaponDef] = []

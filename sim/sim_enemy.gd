@@ -25,6 +25,8 @@ var age_ticks: int = 0
 ## Cryo Shells: ticks of slow left, and the motion multiplier while slowed.
 var slow_ticks: int = 0
 var slow_mult: float = 1.0
+## Overwatch Radar: always shown (Stealth Gliders stay visible).
+var revealed: bool = false
 
 
 func _init(enemy_id: int, enemy_def: EnemyDef, start: Vector2, speed_scale: float) -> void:

@@ -127,12 +127,13 @@ func _tap(screen_position: Vector2) -> void:
 # ---------------------------------------------------------------- visual QA (tests/qa/capture.gd)
 
 func qa_scenarios() -> PackedStringArray:
-	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal"])
+	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
 ## a Plasma cloud, a destroyed city and the Rail silo armed.
 func qa_prepare(scenario: String) -> void:
+	fx.age_scale = 1.0
 	if scenario == "bestiary":
 		_qa_bestiary()
 		return
@@ -144,6 +145,9 @@ func qa_prepare(scenario: String) -> void:
 		return
 	if scenario == "arsenal":
 		_qa_arsenal()
+		return
+	if scenario == "defense":
+		_qa_defense()
 		return
 	if scenario != "midwave":
 		return
@@ -278,6 +282,42 @@ func _qa_arsenal() -> void:
 		if t == 40:
 			s.fire(Vector2(1000.0, 330.0), 2)
 		run.advance_ticks(1)
+
+
+## S3.3 defensive systems: double-charged shield domes, a city rising from Rebuild, two CIWS turrets
+## (one tracer), a chain-lightning arc pair, Overwatch Radar predicted paths and a revealed glider.
+## Pulses are frozen so the short-lived tracer and arcs survive the capture's settle frames.
+func _qa_defense() -> void:
+	var hold: Array[SimSpawn] = [SimSpawn.new(1_000_000, Catalog.icbm(), 720.0, SimEnemy.TargetKind.CITY, 0)]
+	run.auto_step = false
+	run.start_run(QA_SEED, hold)
+	fx.clear()
+	var s := run.sim
+	for id: StringName in [&"city_shields", &"city_shields", &"ciws_turret", &"ciws_turret", &"chain_arcs",
+			&"overwatch_radar", &"emp_hardening"]:
+		s.apply_upgrade(Catalog.upgrade(id))
+	s.cities[4].alive = false
+	s.cities[1].alive = false
+	s.start_wave(7, hold)
+	run.wave_number = 7
+	s.strike_city(5)
+	for spawn: Array in [[220.0, 0, SimEnemy.TargetKind.CITY], [980.0, 3, SimEnemy.TargetKind.CITY],
+			[1250.0, 1, SimEnemy.TargetKind.BATTERY], [480.0, 5, SimEnemy.TargetKind.CITY]]:
+		var e := s.spawn_enemy(Catalog.icbm(), float(spawn[0]), spawn[2] as SimEnemy.TargetKind, int(spawn[1]))
+		e.pos.y = 160.0
+	var glider := s.spawn_enemy(Catalog.stealth(), 1300.0, SimEnemy.TargetKind.CITY, 2, -300.0) as SimGlider
+	s.apply_upgrade(Catalog.upgrade(&"rebuild_city"))
+	for _i: int in 36:
+		run.advance_ticks(1)
+	glider.age_ticks = roundi(Catalog.STEALTH_VISIBLE_SECONDS / BattleSim.DT) + 10
+	_qa_place(s, Catalog.icbm(), Vector2(560.0, 420.0), SimEnemy.TargetKind.CITY, 2, 0.0)
+	_qa_place(s, Catalog.icbm(), Vector2(660.0, 440.0), SimEnemy.TargetKind.CITY, 3, 0.0)
+	_qa_place(s, Catalog.bunker(), Vector2(520.0, 520.0), SimEnemy.TargetKind.CITY, 0, 0.0)
+	_qa_place(s, Catalog.icbm(), Vector2(700.0, 880.0), SimEnemy.TargetKind.CITY, 3, 0.0, 200.0)
+	s.add_explosion(Vector2(560.0, 420.0), 12.0, 0.05, 0.3, 0.3, 1, 0, 0, 1.0)
+	for _i: int in 3:
+		run.advance_ticks(1)
+	fx.age_scale = 0.0
 
 
 func _qa_place(s: BattleSim, def: EnemyDef, at: Vector2, kind: SimEnemy.TargetKind, index: int, aux: float,

@@ -49,11 +49,23 @@ enum Type {
 	CITY_REBUILT,
 	## Cryo Shells slowed enemies around a blast: value = how many.
 	CRYO,
+	## A city shield absorbed a hit: city = which, value = charges left.
+	SHIELD_ABSORB,
+	## Auto-CIWS fired: from_pos = mount, pos = target, value = turret index.
+	CIWS_SHOT,
+	## A chain-lightning arc jumped: from_pos -> pos, value = generation.
+	ARC,
+	## A proximity fuze tripped: pos = where the interceptor detonated early.
+	FUZED,
+	## EMP Hardening: a drone reached a battery but could not disable it.
+	EMP_BLOCKED,
 }
 
 var type: Type = Type.FIRED
 var tick: int = 0
 var pos: Vector2 = Vector2.ZERO
+## ARC / CIWS_SHOT: the other end of the line.
+var from_pos: Vector2 = Vector2.ZERO
 var battery: int = -1
 var city: int = -1
 var enemy_id: int = -1

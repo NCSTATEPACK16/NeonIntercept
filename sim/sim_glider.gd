@@ -80,12 +80,12 @@ static func shimmer_at_age(age: int) -> bool:
 
 ## Drawn normally (on radar).
 func is_visible() -> bool:
-	return visible_at_age(age_ticks)
+	return revealed or visible_at_age(age_ticks)
 
 
 ## Hidden but about to reappear: the view draws only a faint shimmer.
 func is_shimmering() -> bool:
-	return shimmer_at_age(age_ticks)
+	return not revealed and shimmer_at_age(age_ticks)
 
 
 func hash_parts() -> Array:

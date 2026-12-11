@@ -172,8 +172,10 @@
         {
           "id": "S3.3",
           "title": "Defensive systems (7)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T04:17Z after: NEON_VERIFY PASS session=S3 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=88s"
+          ]
         },
         {
           "id": "S3.4",
