@@ -34,6 +34,10 @@ const QA_FINALE_AT := Vector2(820.0, 300.0)
 const QA_FINALE_INTO := 0.55
 const QA_CITY_HIT := 3
 const QA_CITY_HIT_INTO := 0.3
+## V2.2 kill_closeup: where, how long after the kills, and the zoom.
+const QA_KILL_AT := Vector2(700.0, 420.0)
+const QA_KILL_SHATTER := 0.16
+const QA_KILL_ZOOM := 2.2
 ## V2.1 title frame: ticks of attract battle before the freeze.
 const QA_TITLE_WARM_TICKS := 600
 
@@ -55,6 +59,7 @@ const QA_TITLE_WARM_TICKS := 600
 @onready var crt: CrtPost = %Crt
 @onready var feel: GameFeel = %GameFeel
 @onready var sparks: SparkPool = %Sparks
+@onready var debris: DebrisLayer = %Debris
 @onready var entities: EntityLayer = %Entities
 @onready var structures: StructuresLayer = %Structures
 @onready var sfx: SfxDirector = %SfxDirector
@@ -74,7 +79,8 @@ var _attract_sim: BattleSim = null
 func _ready() -> void:
 	InputBootstrap.register()
 	autotest = WebHooks.is_autotest()
-	for node: Node in [%Backdrop, %Terrain, %Structures, %Entities, %Plasma, %FxEcho, %Fx, %Sparks, %Reticle]:
+	for node: Node in [%Backdrop, %Terrain, %Structures, %Entities, %Plasma, %FxEcho, %Fx, %Debris, %Sparks,
+			%Reticle]:
 		var layer := node as ViewLayer
 		layer.bind(run)
 		layers.append(layer)
@@ -93,6 +99,7 @@ func _ready() -> void:
 	shockwave.bind(run)
 	run.sim_events.connect(shockwave.on_events)
 	run.sim_events.connect(sparks.on_events)
+	run.sim_events.connect(debris.on_events)
 	feel.bind(run, camera)
 	run.sim_events.connect(feel.on_events)
 	sfx.bind(run)
@@ -117,6 +124,7 @@ func show_title() -> void:
 	run.start_attract(_pick_seed(), Catalog.ATTRACT_WAVES[0])
 	afterglow.clear()
 	shockwave.clear()
+	debris.clear()
 	feel.reset()
 	title_screen.replay()
 	if autotest:
@@ -136,6 +144,7 @@ func start_mode(mode: RunModes.Mode) -> bool:
 	run.start_run(seed_value, [] as Array[SimSpawn], 1, mode)
 	afterglow.clear()
 	shockwave.clear()
+	debris.clear()
 	feel.reset()
 	return true
 
@@ -189,6 +198,7 @@ func _process(_delta: float) -> void:
 	entities.feel_scale = vfx
 	structures.feel_scale = vfx
 	sparks.speed_scale = vfx
+	debris.feel_scale = vfx
 	crt.pulse = feel.chroma_pulse
 	shockwave.chroma_boost = feel.chroma_pulse * ShockwavePost.CHROMA
 	if _qa_bot != null and run.state == RunController.State.PLAYING:
@@ -341,7 +351,7 @@ func _tap(screen_position: Vector2) -> void:
 func qa_scenarios() -> PackedStringArray:
 	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft", "modes",
 		"title_logo", "hud_closeup", "wave3_mid", "afterglow_on", "afterglow_off", "blast_closeup", "plasma_cloud",
-		"shockwave_multi", "crt_on", "crt_off", "finale_slowmo", "city_hit", "title"])
+		"shockwave_multi", "crt_on", "crt_off", "finale_slowmo", "city_hit", "title", "kill_closeup"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
@@ -354,6 +364,9 @@ func qa_prepare(scenario: String) -> void:
 		return
 	if scenario == "title":
 		_qa_title()
+		return
+	if scenario == "kill_closeup":
+		_qa_kill_closeup()
 		return
 	if scenario == "hud_closeup":
 		_qa_hud_closeup()
@@ -635,6 +648,8 @@ func _qa_reset_views() -> void:
 	shockwave.age_scale = 1.0
 	sparks.clear()
 	sparks.age_scale = 1.0
+	debris.clear()
+	debris.age_scale = 1.0
 	entities.age_scale = 1.0
 	entities.clear_ghosts()
 	structures.age_scale = 1.0
@@ -689,6 +704,25 @@ func _qa_plasma_cloud() -> void:
 	feel.base_zoom = QA_PLASMA_ZOOM
 	feel.apply_camera()
 	camera.position = QA_PLASMA_AT
+
+
+## V2.2: one Flak blast catches an ICBM, a cracked Bunker and a MIRV; 0.1 s later their outlines
+## are flying apart as white-hot shards over shock and smoke rings. Camera ×2.2.
+func _qa_kill_closeup() -> void:
+	var s := _qa_still_sky()
+	_qa_place(s, Catalog.icbm(), QA_KILL_AT + Vector2(-34.0, -14.0), SimEnemy.TargetKind.CITY, 2, 0.0)
+	var bunker := _qa_place(s, Catalog.bunker(), QA_KILL_AT + Vector2(30.0, 22.0), SimEnemy.TargetKind.CITY, 3, 0.0)
+	bunker.hp = 1
+	_qa_place(s, Catalog.mirv(), QA_KILL_AT + Vector2(6.0, -40.0), SimEnemy.TargetKind.CITY, 4, 900.0)
+	var x := _qa_blast(s, 0, QA_KILL_AT)
+	run.advance_ticks(roundi(x.grow / BattleSim.DT))
+	debris.advance(QA_KILL_SHATTER)
+	fx.advance(QA_KILL_SHATTER)
+	shockwave.advance(ShockwavePost.LIFE * 0.2)
+	_qa_freeze_post()
+	feel.base_zoom = QA_KILL_ZOOM
+	feel.apply_camera()
+	camera.position = QA_KILL_AT
 
 
 ## Seven rings at once at staggered ages: Flak, Rail and Plasma blasts, an enemy ground impact
@@ -756,6 +790,7 @@ func _qa_freeze_post() -> void:
 	fx.age_scale = 0.0
 	shockwave.age_scale = 0.0
 	sparks.age_scale = 0.0
+	debris.age_scale = 0.0
 	entities.age_scale = 0.0
 	structures.age_scale = 0.0
 	feel.age_scale = 0.0
@@ -788,6 +823,7 @@ func _qa_title() -> void:
 	title_logo.age_scale = 0.0
 	fx.age_scale = 0.0
 	sparks.age_scale = 0.0
+	debris.age_scale = 0.0
 
 
 ## The HUD at 1.6× about its top-right corner: score, upgrade strip and wave counter, mid-wave 3.

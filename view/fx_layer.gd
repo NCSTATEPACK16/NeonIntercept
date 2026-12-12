@@ -225,9 +225,14 @@ func _process(delta: float) -> void:
 		# FX converge to their real brightness and vanished FX linger and fade.
 		modulate.a = 1.0 - exp(-delta / AfterglowFade.DECAY_SECONDS)
 		return
+	advance(delta * age_scale * feel_scale)
+
+
+## Ages every pulse by `delta` seconds of effect time (visual QA steps it while frozen).
+func advance(delta: float) -> void:
 	var i := 0
 	while i < _pulses.size():
-		_pulses[i].age += delta * age_scale * feel_scale
+		_pulses[i].age += delta
 		if _pulses[i].age >= _pulses[i].life:
 			_pulses.remove_at(i)
 		else:
@@ -301,9 +306,8 @@ func _draw_pulse(p: Pulse) -> void:
 	var k := p.age / p.life
 	match p.kind:
 		PulseKind.KILL:
-			var flash := clampf(1.0 - p.age / KILL_FLASH_LIFE, 0.0, 1.0)
-			if flash > 0.0:
-				draw_circle(p.pos, p.size * flash, flash_color(p.color, 0.9 * flash))
+			# V2.2: the white core flash moved to DebrisLayer (2 frames, not 0.22 s: a long flash
+			# reads as a light source); the radial sparks stay.
 			for i: int in SPARKS:
 				var ang := TAU * float(i) / float(SPARKS) + p.spin
 				var dir := Vector2.from_angle(ang)
