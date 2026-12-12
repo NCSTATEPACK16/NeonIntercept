@@ -27,6 +27,14 @@ const ALARM_HZ := 1.4
 const ALARM_ALPHA := 0.32
 const ALARM_DEPTH := 90.0
 const ALARM_BANDS := 6
+## V2.5 score punch: the digits grow SCORE_PUNCH and flash cyan for SCORE_PUNCH_SECONDS on a gain.
+const SCORE_PUNCH := 0.16
+const SCORE_PUNCH_SECONDS := 0.28
+## V2.5 wave progress: WAVE_PIPS pips under the wave counter fill as the wave's threats fall.
+const WAVE_PIPS := 15
+const PIP_SIZE := Vector2(14.0, 4.0)
+const PIP_GAP := 4.0
+const PIP_DROP := 14.0
 ## Show-FPS readout (settings): bottom-right of the safe area, small.
 const FPS_HEIGHT := 14.0
 
@@ -38,6 +46,10 @@ var _last_sim: BattleSim = null
 var banner_color: Color = Palette.CITY_LINE
 var _alarm_clock: float = 0.0
 var show_fps: bool = false
+var _score_seen: int = 0
+var _punch_left: float = 0.0
+var _wave_total: int = 0
+var _total_key: Vector2i = Vector2i(-1, -1)
 
 @onready var score_label: Label = $Score
 @onready var wave_label: Label = $Wave
@@ -91,6 +103,12 @@ func _process(delta: float) -> void:
 	if s != _last_sim:
 		_last_sim = s
 		shown_score = float(s.score)
+		_score_seen = s.score
+	if s.score > _score_seen:
+		_punch_left = SCORE_PUNCH_SECONDS
+	_score_seen = s.score
+	_punch_left = maxf(_punch_left - delta, 0.0)
+	_track_wave_total(s)
 	shown_score = count_up(shown_score, float(s.score), delta)
 	score_label.text = "%07d" % roundi(shown_score)
 	wave_label.text = wave_text(run.mode, run.wave_number)
@@ -125,6 +143,35 @@ func _process(delta: float) -> void:
 	hint_label.text = hint
 	banner_color = tint
 	queue_redraw()
+
+
+## How much of the wave's plan is still to come (queued spawns plus live threats).
+static func threats_left(s: BattleSim) -> int:
+	return s.spawns_remaining() + s.enemies.size()
+
+
+## 0..1 share of a wave's `total` threats already dealt with, `left` still out there.
+static func wave_progress(left: int, total: int) -> float:
+	if total <= 0:
+		return 0.0
+	return clampf(1.0 - float(left) / float(total), 0.0, 1.0)
+
+
+## 1 + SCORE_PUNCH at a gain, easing back to 1 over SCORE_PUNCH_SECONDS (`left` s still to go).
+static func punch_scale(left: float) -> float:
+	var k := clampf(left / SCORE_PUNCH_SECONDS, 0.0, 1.0)
+	return 1.0 + SCORE_PUNCH * k * k
+
+
+func _track_wave_total(s: BattleSim) -> void:
+	if run.state != RunController.State.PLAYING or run.attract:
+		return
+	var key := Vector2i(s.run_seed, run.wave_number)
+	if key != _total_key:
+		_total_key = key
+		# Directed waves: the plan's size (WaveDirector is pure). Scripted waves: what's out there.
+		_wave_total = WaveDirector.build(s.run_seed, run.wave_number).spawns.size() if run.directed_waves else 0
+	_wave_total = maxi(_wave_total, threats_left(s))
 
 
 ## True when the tension alarm should pulse: combat, and at most TENSION_CITIES cities standing.
@@ -164,16 +211,34 @@ func _draw() -> void:
 	if level > 0.0:
 		_draw_alarm(level)
 	var score_rect := Rect2(score_label.position, score_label.size)
-	VectorFont.draw_centered(self, score_label.text, score_rect.get_center(), SCORE_HEIGHT, Palette.HUD_TEXT)
+	var punch := punch_scale(_punch_left)
+	var score_tint := Palette.HUD_TEXT.lerp(Palette.CITY_LINE, (punch - 1.0) / SCORE_PUNCH)
+	VectorFont.draw_centered(self, score_label.text, score_rect.get_center(), SCORE_HEIGHT * punch, score_tint)
 	var wave_rect := Rect2(wave_label.position, wave_label.size)
 	VectorFont.draw_right(self, wave_label.text, Vector2(wave_rect.end.x, wave_rect.get_center().y - WAVE_HEIGHT * 0.5),
 		WAVE_HEIGHT, Palette.HUD_TEXT)
+	if run != null and (run.state == RunController.State.PLAYING or run.state == RunController.State.WAVE_CLEAR):
+		_draw_pips(Vector2(wave_rect.end.x, wave_rect.get_center().y + WAVE_HEIGHT * 0.5 + PIP_DROP))
 	if not banner_label.text.is_empty() and run.state != RunController.State.WAVE_INTRO:
 		var banner_rect := Rect2(banner_label.position, banner_label.size)
 		VectorFont.draw_centered(self, banner_label.text, banner_rect.get_center(), BANNER_HEIGHT, banner_color)
 	if show_fps:
 		VectorFont.draw_right(self, fps_text(Engine.get_frames_per_second()),
 			Vector2(safe_rect.end.x - MARGIN, safe_rect.end.y - MARGIN - FPS_HEIGHT), FPS_HEIGHT, Palette.HUD_TEXT)
+
+
+## The wave-progress pips, right-aligned at `right_top`.
+func _draw_pips(right_top: Vector2) -> void:
+	var done := 1.0 if run.state == RunController.State.WAVE_CLEAR else wave_progress(threats_left(run.sim), _wave_total)
+	var lit := done * float(WAVE_PIPS)
+	var x := right_top.x - float(WAVE_PIPS) * (PIP_SIZE.x + PIP_GAP) + PIP_GAP
+	for i: int in WAVE_PIPS:
+		var fill := clampf(lit - float(i), 0.0, 1.0)
+		var r := Rect2(Vector2(x, right_top.y), PIP_SIZE)
+		draw_rect(r, Color(Palette.HUD_TEXT, 0.18))
+		if fill > 0.0:
+			draw_rect(Rect2(r.position, Vector2(PIP_SIZE.x * fill, PIP_SIZE.y)), Color(Palette.CITY_LINE, 0.9))
+		x += PIP_SIZE.x + PIP_GAP
 
 
 static func fps_text(fps: float) -> String:

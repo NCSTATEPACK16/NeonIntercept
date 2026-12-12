@@ -26,6 +26,7 @@ var killcam_at: Vector2 = Vector2.ZERO
 var killcams_played: int = 0
 var _last_kill_at: Vector2 = Vector2.ZERO
 var _last_kill_clock: float = -INF
+var _last_city_at: Vector2 = Vector2.ZERO
 var shake_offset: Vector2 = Vector2.ZERO
 var shake_rotation: float = 0.0
 var zoom: float = 1.0
@@ -66,6 +67,7 @@ func on_events(events: Array[SimEvent]) -> void:
 	for e: SimEvent in events:
 		match e.type:
 			SimEvent.Type.CITY_DESTROYED:
+				_last_city_at = e.pos
 				add_trauma(Catalog.TRAUMA_CITY_HIT, e.pos)
 				hit_stop(Catalog.HITSTOP_CITY_HIT)
 			SimEvent.Type.BATTERY_OFFLINE:
@@ -94,6 +96,9 @@ func on_events(events: Array[SimEvent]) -> void:
 			SimEvent.Type.WAVE_CLEAR:
 				if _clock - _last_kill_clock <= Catalog.KILLCAM_WINDOW:
 					start_killcam(_last_kill_at)
+			SimEvent.Type.GAME_OVER:
+				# V2.5: the last city falls in slow motion.
+				start_killcam(_last_city_at)
 
 
 ## Adds trauma (capped at 1). For SHAKE_BIAS_SECONDS the shake leans from the view centre

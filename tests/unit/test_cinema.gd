@@ -101,3 +101,40 @@ func test_reduce_motion_keeps_the_slowmo_but_not_the_zoom() -> void:
 	expect_true(feel.in_killcam(), "kill cam still plays")
 	expect_near(feel.zoom, 1.0, 0.0001, "no zoom under Reduce Motion")
 	_free(parts)
+
+
+func test_last_city_falls_in_slow_motion() -> void:
+	var parts := _feel()
+	var feel := parts[0] as GameFeel
+	feel.on_events(_event(SimEvent.Type.CITY_DESTROYED, Vector2(1100.0, 900.0)))
+	feel.step(0.5)
+	feel.on_events(_event(SimEvent.Type.GAME_OVER, Vector2.ZERO))
+	expect_true(feel.in_killcam(), "game over plays the slow-mo")
+	expect_eq(feel.killcam_at, Vector2(1100.0, 900.0), "on the last city")
+	_free(parts)
+
+
+func test_hud_wave_progress_and_score_punch() -> void:
+	expect_eq(Hud.wave_progress(10, 10), 0.0, "nothing down yet")
+	expect_eq(Hud.wave_progress(5, 10), 0.5, "half")
+	expect_eq(Hud.wave_progress(0, 10), 1.0, "all down")
+	expect_eq(Hud.wave_progress(14, 10), 0.0, "MIRV children never push it below 0")
+	expect_eq(Hud.wave_progress(3, 0), 0.0, "no plan, no progress")
+	expect_near(Hud.punch_scale(Hud.SCORE_PUNCH_SECONDS), 1.0 + Hud.SCORE_PUNCH, 0.0001, "full punch on a gain")
+	expect_near(Hud.punch_scale(0.0), 1.0, 0.0001, "settled")
+	expect_lt(Hud.punch_scale(Hud.SCORE_PUNCH_SECONDS * 0.5), 1.0 + Hud.SCORE_PUNCH, "easing back")
+
+
+func test_hud_pips_track_a_live_wave() -> void:
+	var main := instantiate_scene("res://scenes/Main.tscn") as Main
+	await wait_frames(2)
+	main.run.auto_step = false
+	main.run.start_run(77, [] as Array[SimSpawn], 3)
+	main.run.advance_ticks(roundi(Catalog.WAVE_INTRO_SECONDS / BattleSim.DT) + 2)
+	await wait_frames(1)
+	var total := WaveDirector.build(77, 3).spawns.size()
+	expect_gt(float(total), 5.0, "wave 3 has a plan")
+	expect_lt(Hud.wave_progress(Hud.threats_left(main.run.sim), total), 0.2, "fresh wave: few pips lit")
+	main.run.advance_ticks(240)
+	main.run.sim.enemies.clear()
+	expect_gt(Hud.wave_progress(Hud.threats_left(main.run.sim), total), 0.0, "clearing threats lights pips")

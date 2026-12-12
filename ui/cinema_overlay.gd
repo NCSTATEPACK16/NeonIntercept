@@ -36,6 +36,11 @@ const SWEEP_WIDTH := 120.0
 const SECURED := "SECTOR SECURED"
 const SECURED_HEIGHT := 20.0
 const SECURED_Y := Hud.BANNER_Y
+## V2.5 game over: the field darkens behind the banner and "ALL CITIES LOST" fades in above it.
+const LOST := "ALL CITIES LOST"
+const LOST_HEIGHT := 22.0
+const LOST_DARKEN := 0.55
+const LOST_IN := 1.2
 
 var run: RunController
 var safe_rect: Rect2 = Rect2(Vector2.ZERO, Catalog.FIELD_SIZE)
@@ -134,7 +139,18 @@ func _draw() -> void:
 				_card(batch, Catalog.WAVE_INTRO_SECONDS, boss, 1.0 - t / CARD_OUT)
 		RunController.State.WAVE_CLEAR:
 			_secured(batch, t)
+		RunController.State.GAME_OVER:
+			_lost(batch, t)
 	batch.flush(self)
+
+
+func _lost(batch: NeonBatch, t: float) -> void:
+	var k := smoothstep(0.0, LOST_IN, t)
+	draw_rect(get_rect(), Color(Palette.BG_TOP, LOST_DARKEN * k))
+	var y := safe_rect.position.y + safe_rect.size.y * Hud.BANNER_Y - LOST_HEIGHT - 6.0
+	var w := VectorFont.measure(LOST, LOST_HEIGHT)
+	VectorFont.add_to(batch, LOST, Vector2(safe_rect.get_center().x - w * 0.5, y), LOST_HEIGHT,
+		Color(Palette.HUD_WARN, k))
 
 
 func _bars(batch: NeonBatch, cover: float, hazard: bool) -> void:
