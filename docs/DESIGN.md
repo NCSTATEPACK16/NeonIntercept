@@ -237,7 +237,7 @@ Synergy tags for card UI hints: `flak`, `plasma`, `rail`, `defense`, `economy`, 
 - **Draft:** 3 large cards (≥ 300 × 420 logical): rarity frame colour, procedural vector icon per tag, name, effect text with real numbers from the defs, stack pips (II/III), reroll button. A selection animation morphs the card into an icon in the HUD upgrade strip.
 - **Pause:** Resume / Settings / Abandon run.
 - **Game Over / Victory:** score count-up, NEW RECORD flare, command review stats, Retry / Title. Victory unlocks Endless.
-- **Settings:** CRT, phosphor afterglow, screen shake 0–100 %, reduce flashes, colour-safe mode, master / music / SFX volume, show FPS. All persisted.
+- **Settings:** CRT, phosphor afterglow, screen shake 0–100 %, reduce motion, reduce flashes, colour-safe mode, master / music / SFX volume, show FPS. All persisted.
 - **First run:** 3 tap-through vector panels (fire, batteries, draft).
 - Touch targets ≥ 88 logical px and ≥ 44 pt physical (phones scale UI up, §1). No hover-only information.
 
@@ -253,7 +253,7 @@ Reduce motion (shake ×0.25, no zoom punch, slow-mo keeps time scaling but no ca
   "records": {"high_score": 0, "best_wave": 0, "runs": 0, "victories": 0, "best_combo": 0},
   "daily": {"date": "", "official_score": -1, "practice_best": 0},
   "unlocks": {"endless": false},
-  "settings": {"crt": true, "afterglow": true, "shake": 1.0, "reduce_flashes": false,
+  "settings": {"crt": true, "afterglow": true, "shake": 1.0, "reduce_flashes": false, "reduce_motion": false,
                "color_safe": false, "master": 1.0, "music": 0.8, "sfx": 1.0, "show_fps": false},
   "history": [{"score": 0, "wave": 0, "victory": false, "seed": 0, "mode": "run", "utc": ""}]
 }

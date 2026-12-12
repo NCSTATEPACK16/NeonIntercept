@@ -1,6 +1,8 @@
 class_name Hud
 extends Control
 ## In-run HUD: score, wave and a centre banner (wave intro / clear / game over / paused).
+## Score, wave and banner are drawn in the VectorFont (S4.1); their Labels stay as hidden text
+## holders (tests and layout read them). The hint line keeps the default font.
 ## Per-silo ammo, reload and state are drawn under each silo by StructuresLayer.
 ## Anchored to the visible rect + safe area; nothing interactive in the top-left 120×80.
 
@@ -16,12 +18,26 @@ const STRIP_TOP := 84.0
 ## Score count-up: closes this share of the gap per second, and at least COUNT_MIN_RATE points/s.
 const COUNT_GAP_RATE := 6.0
 const COUNT_MIN_RATE := 400.0
+## VectorFont cap heights (px).
+const SCORE_HEIGHT := 40.0
+const WAVE_HEIGHT := 22.0
+const BANNER_HEIGHT := 64.0
+## Tension alarm (DESIGN §10): with ≤ 2 cities left in combat, the screen edges pulse red.
+const ALARM_HZ := 1.4
+const ALARM_ALPHA := 0.32
+const ALARM_DEPTH := 90.0
+const ALARM_BANDS := 6
+## Show-FPS readout (settings): bottom-right of the safe area, small.
+const FPS_HEIGHT := 14.0
 
 var run: RunController
 var safe_rect: Rect2 = Rect2(Vector2.ZERO, Catalog.FIELD_SIZE)
 ## The score as shown (counts up towards the sim's score).
 var shown_score: float = 0.0
 var _last_sim: BattleSim = null
+var banner_color: Color = Palette.CITY_LINE
+var _alarm_clock: float = 0.0
+var show_fps: bool = false
 
 @onready var score_label: Label = $Score
 @onready var wave_label: Label = $Wave
@@ -35,6 +51,8 @@ func _ready() -> void:
 	_style(wave_label, 28, Palette.HUD_TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
 	_style(banner_label, 72, Palette.CITY_LINE, HORIZONTAL_ALIGNMENT_CENTER)
 	_style(hint_label, 26, Palette.HUD_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	for label: Label in [score_label, wave_label, banner_label]:
+		label.visible = false
 
 
 func _style(label: Label, size: int, color: Color, align: HorizontalAlignment) -> void:
@@ -68,6 +86,7 @@ func _place(c: Control, at: Vector2, size_px: Vector2) -> void:
 func _process(delta: float) -> void:
 	if run == null or run.sim == null:
 		return
+	_alarm_clock += delta
 	var s := run.sim
 	if s != _last_sim:
 		_last_sim = s
@@ -77,7 +96,7 @@ func _process(delta: float) -> void:
 	wave_label.text = wave_text(run.mode, run.wave_number)
 	var banner := ""
 	var hint := ""
-	var banner_color := Palette.CITY_LINE
+	var tint := Palette.CITY_LINE
 	if run.paused:
 		banner = "PAUSED"
 		hint = "TAP TO RESUME"
@@ -88,26 +107,76 @@ func _process(delta: float) -> void:
 				var boss := Catalog.boss_for_wave(run.wave_number)
 				if boss != null:
 					hint = "WARNING  ·  %s" % boss.display_name
-					banner_color = Palette.HUD_WARN
+					tint = Palette.HUD_WARN
 				else:
 					hint = "DEFEND THE CITIES"
 			RunController.State.WAVE_CLEAR, RunController.State.TALLY:
 				# The count-up lines are drawn by TallyPanel.
 				banner = "PERFECT" if s.last_tally != null and s.last_tally.perfect else "WAVE CLEAR"
 				if s.last_tally != null and s.last_tally.perfect:
-					banner_color = Palette.RARITY_RARE
+					tint = Palette.RARITY_RARE
 			RunController.State.GAME_OVER:
 				banner = "GAME OVER"
-				banner_color = Palette.HUD_WARN
+				tint = Palette.HUD_WARN
 				hint = "SCORE %d  ·  TAP TO RETRY" % s.score
 			RunController.State.VICTORY:
 				banner = "VICTORY"
-				banner_color = Palette.RARITY_RARE
+				tint = Palette.RARITY_RARE
 				hint = "SCORE %d  ·  TAP TO PLAY AGAIN" % s.score
 	banner_label.text = banner
 	hint_label.text = hint
-	banner_label.add_theme_color_override("font_color", banner_color)
-	banner_label.add_theme_color_override("font_outline_color", Color(banner_color, 0.22))
+	banner_color = tint
+	queue_redraw()
+
+
+## True when the tension alarm should pulse: combat, and at most TENSION_CITIES cities standing.
+func alarm_on() -> bool:
+	if run == null or run.sim == null or run.is_run_over():
+		return false
+	var alive := run.sim.cities_alive()
+	return alive > 0 and alive <= Catalog.TENSION_CITIES and run.state == RunController.State.PLAYING
+
+
+## Current alarm strength 0..1 (a soft pulse; halved under Reduce Flashes).
+func alarm_level() -> float:
+	if not alarm_on():
+		return 0.0
+	var pulse := 0.5 + 0.5 * sin(_alarm_clock * TAU * ALARM_HZ)
+	return pulse * (FxSettings.REDUCED_CHROMA if FxSettings.reduce_flashes else 1.0)
+
+
+func _draw_alarm(level: float) -> void:
+	var r := get_rect()
+	for i: int in ALARM_BANDS:
+		var d := ALARM_DEPTH * float(i) / float(ALARM_BANDS)
+		var a := ALARM_ALPHA * level * (1.0 - float(i) / float(ALARM_BANDS)) / float(ALARM_BANDS) * 2.0
+		var c := Color(Palette.HUD_WARN, a)
+		var w := ALARM_DEPTH / float(ALARM_BANDS)
+		draw_rect(Rect2(r.position.x + d, r.position.y, w, r.size.y), c)
+		draw_rect(Rect2(r.end.x - d - w, r.position.y, w, r.size.y), c)
+		draw_rect(Rect2(r.position.x, r.position.y + d, r.size.x, w), c)
+		draw_rect(Rect2(r.position.x, r.end.y - d - w, r.size.x, w), c)
+
+
+func _draw() -> void:
+	var level := alarm_level()
+	if level > 0.0:
+		_draw_alarm(level)
+	var score_rect := Rect2(score_label.position, score_label.size)
+	VectorFont.draw_centered(self, score_label.text, score_rect.get_center(), SCORE_HEIGHT, Palette.HUD_TEXT)
+	var wave_rect := Rect2(wave_label.position, wave_label.size)
+	VectorFont.draw_right(self, wave_label.text, Vector2(wave_rect.end.x, wave_rect.get_center().y - WAVE_HEIGHT * 0.5),
+		WAVE_HEIGHT, Palette.HUD_TEXT)
+	if not banner_label.text.is_empty():
+		var banner_rect := Rect2(banner_label.position, banner_label.size)
+		VectorFont.draw_centered(self, banner_label.text, banner_rect.get_center(), BANNER_HEIGHT, banner_color)
+	if show_fps:
+		VectorFont.draw_right(self, fps_text(Engine.get_frames_per_second()),
+			Vector2(safe_rect.end.x - MARGIN, safe_rect.end.y - MARGIN - FPS_HEIGHT), FPS_HEIGHT, Palette.HUD_TEXT)
+
+
+static func fps_text(fps: float) -> String:
+	return "FPS %d" % roundi(fps)
 
 
 ## "WAVE 3 / 15", "DAILY  WAVE 3 / 15" or "ENDLESS  WAVE 17".

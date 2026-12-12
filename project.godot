@@ -22,6 +22,7 @@ boot_splash/show_image=false
 [autoload]
 
 SaveStore="*res://platform/save_store.gd"
+AudioSynth="*res://audio/audio_synth.gd"
 
 [debug]
 

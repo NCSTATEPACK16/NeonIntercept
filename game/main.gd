@@ -15,6 +15,25 @@ const QA_ENGAGE_Y := 300.0
 const QA_CHAOS_WAVE := 12
 const QA_CHAOS_HOLD_SECONDS := 4.4
 const QA_CHAOS_SECONDS := 5.0
+## Live-play captures (wave3_mid, afterglow_*): the bot plays this many ticks at sim speed, then
+## live for QA_LIVE_FRAMES real frames so the afterglow buffer fills.
+const QA_LIVE_WARM_TICKS := 420
+const QA_LIVE_FRAMES := 45
+const QA_AFTERGLOW_WAVE := 6
+## hud_closeup: the HUD layer scaled up around the top centre.
+const QA_HUD_ZOOM := 1.6
+## S4.2 shader frames: camera zoom on one blast / one Plasma cloud; staggered shockwaves.
+const QA_BLAST_ZOOM := 2.4
+const QA_BLAST_AT := Vector2(720.0, 430.0)
+const QA_PLASMA_ZOOM := 1.9
+const QA_PLASMA_AT := Vector2(700.0, 520.0)
+const QA_WAVE_STAGGER := 0.06
+const QA_CRT_WAVE := 5
+## S4.3: the finale caught mid-zoom; a city just hit (collapse + embers + shake).
+const QA_FINALE_AT := Vector2(820.0, 300.0)
+const QA_FINALE_INTO := 0.55
+const QA_CITY_HIT := 3
+const QA_CITY_HIT_INTO := 0.3
 
 @onready var run: RunController = %RunController
 @onready var camera: Camera2D = %Camera
@@ -25,17 +44,31 @@ const QA_CHAOS_SECONDS := 5.0
 @onready var tally_panel: TallyPanel = %TallyPanel
 @onready var strip: UpgradeStrip = %UpgradeStrip
 @onready var mode_panel: ModePanel = %ModePanel
+@onready var title_logo: TitleLogo = %TitleLogo
+@onready var afterglow: Afterglow = %Afterglow
+@onready var fx_echo: FxLayer = %FxEcho
+@onready var plasma: PlasmaLayer = %Plasma
+@onready var shockwave: ShockwavePost = %Shockwave
+@onready var crt: CrtPost = %Crt
+@onready var feel: GameFeel = %GameFeel
+@onready var sparks: SparkPool = %Sparks
+@onready var entities: EntityLayer = %Entities
+@onready var structures: StructuresLayer = %Structures
+@onready var sfx: SfxDirector = %SfxDirector
+@onready var music: MusicDirector = %MusicDirector
 
 var layers: Array[ViewLayer] = []
 var autotest: bool = false
 var _last_touch_msec: int = -100_000
 var _logical_size: Vector2 = Vector2.ZERO
+## Visual QA: a bot that keeps playing live while the capture settles (null in normal play).
+var _qa_bot: AutoPilot = null
 
 
 func _ready() -> void:
 	InputBootstrap.register()
 	autotest = WebHooks.is_autotest()
-	for node: Node in [%Backdrop, %Terrain, %Structures, %Entities, %Fx, %Reticle]:
+	for node: Node in [%Backdrop, %Terrain, %Structures, %Entities, %Plasma, %FxEcho, %Fx, %Sparks, %Reticle]:
 		var layer := node as ViewLayer
 		layer.bind(run)
 		layers.append(layer)
@@ -45,8 +78,20 @@ func _ready() -> void:
 	tally_panel.bind(run)
 	strip.bind(run)
 	mode_panel.bind(run)
+	fx_echo.mirror(fx)
+	apply_settings(SaveStore.game.settings())
+	SaveStore.setting_changed.connect(_on_setting_changed)
 	run.run_finished.connect(_on_run_finished)
 	run.sim_events.connect(fx.on_events)
+	shockwave.bind(run)
+	run.sim_events.connect(shockwave.on_events)
+	run.sim_events.connect(sparks.on_events)
+	feel.bind(run, camera)
+	run.sim_events.connect(feel.on_events)
+	sfx.bind(run)
+	run.sim_events.connect(sfx.on_events)
+	music.bind(run)
+	run.sim_events.connect(music.on_events)
 	get_viewport().size_changed.connect(refresh_layout)
 	refresh_layout()
 	run.start_run(_pick_seed())
@@ -69,6 +114,9 @@ func start_mode(mode: RunModes.Mode) -> bool:
 	if mode == RunModes.Mode.DAILY:
 		seed_value = RunModes.daily_seed(SaveStore.utc_date())
 	run.start_run(seed_value, [] as Array[SimSpawn], 1, mode)
+	afterglow.clear()
+	shockwave.clear()
+	feel.reset()
 	return true
 
 
@@ -79,6 +127,34 @@ func _on_run_finished(victory: bool) -> void:
 		RunModes.save_name(run.mode))
 
 
+## Applies the visual settings (DESIGN §13/§14): colour-safe palette, afterglow, CRT, reduce flashes.
+func apply_settings(settings: Dictionary) -> void:
+	Palette.color_safe = bool(settings.get("color_safe", false))
+	FxSettings.reduce_flashes = bool(settings.get("reduce_flashes", false))
+	feel.shake_setting = clampf(float(settings.get("shake", 1.0)), 0.0, 1.0)
+	feel.reduce_motion = bool(settings.get("reduce_motion", false))
+	set_afterglow(bool(settings.get("afterglow", true)))
+	crt.set_enabled(bool(settings.get("crt", true)))
+	AudioBuses.set_volumes(float(settings.get("master", 1.0)), float(settings.get("music", 0.8)),
+			float(settings.get("sfx", 1.0)))
+	hud.show_fps = bool(settings.get("show_fps", false))
+
+
+## Changes one setting: saved at once (SaveStore) and applied live through setting_changed.
+## The settings screen (S5) calls this; so do tests.
+func set_setting(key: String, value: Variant) -> void:
+	SaveStore.set_setting(key, value)
+
+
+func _on_setting_changed(_key: String, _value: Variant) -> void:
+	apply_settings(SaveStore.game.settings())
+
+
+func set_afterglow(on: bool) -> void:
+	afterglow.set_enabled(on)
+	fx_echo.visible = on
+
+
 func shots_fired() -> int:
 	return run.shots_fired()
 
@@ -86,6 +162,18 @@ func shots_fired() -> int:
 func _process(_delta: float) -> void:
 	if get_viewport_rect().size != _logical_size:
 		refresh_layout()
+	# Game feel: VFX slow to 20 % during a hit-stop; the finale pulses the chroma.
+	var vfx := feel.vfx_scale()
+	fx.feel_scale = vfx
+	shockwave.feel_scale = vfx
+	entities.feel_scale = vfx
+	structures.feel_scale = vfx
+	sparks.speed_scale = vfx
+	crt.pulse = feel.chroma_pulse
+	shockwave.chroma_boost = feel.chroma_pulse * ShockwavePost.CHROMA
+	if _qa_bot != null and run.state == RunController.State.PLAYING:
+		for c: FireCommand in _qa_bot.think(run.sim):
+			run.sim.queue_command(c)
 
 
 func refresh_layout() -> void:
@@ -104,6 +192,7 @@ func apply_layout(logical: Vector2, safe: Rect2) -> void:
 	tally_panel.apply_layout(safe)
 	strip.position = Vector2(safe.get_center().x, safe.position.y + Hud.STRIP_TOP)
 	mode_panel.apply_layout(safe)
+	title_logo.apply_layout(safe)
 
 
 func _notification(what: int) -> void:
@@ -163,9 +252,14 @@ func _draft_key(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"arm_rail"):
 		run.pick(2)
 	elif event.is_action_pressed(&"restart"):
-		run.reroll()
+		_reroll()
 	elif event.is_action_pressed(&"pause"):
 		run.set_paused(not run.paused)
+
+
+func _reroll() -> void:
+	if run.reroll():
+		sfx.play(&"reroll")
 
 
 func _tap(screen_position: Vector2) -> void:
@@ -173,13 +267,14 @@ func _tap(screen_position: Vector2) -> void:
 		# The HUD canvas layer has no transform: screen (viewport) coordinates are its coordinates.
 		var target := draft_screen.hit(screen_position)
 		if target == DraftScreen.HIT_REROLL:
-			run.reroll()
+			_reroll()
 		elif target >= 0:
 			run.pick(target)
 		return
 	if run.is_run_over():
 		var picked := mode_panel.hit(screen_position)
 		if picked >= 0:
+			sfx.play(&"ui_tap")
 			start_mode(picked as RunModes.Mode)
 			return
 	var world := get_canvas_transform().affine_inverse() * screen_position
@@ -190,13 +285,48 @@ func _tap(screen_position: Vector2) -> void:
 # ---------------------------------------------------------------- visual QA (tests/qa/capture.gd)
 
 func qa_scenarios() -> PackedStringArray:
-	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft", "modes"])
+	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft", "modes",
+		"title_logo", "hud_closeup", "wave3_mid", "afterglow_on", "afterglow_off", "blast_closeup", "plasma_cloud",
+		"shockwave_multi", "crt_on", "crt_off", "finale_slowmo", "city_hit"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
 ## a Plasma cloud, a destroyed city and the Rail silo armed.
 func qa_prepare(scenario: String) -> void:
 	fx.age_scale = 1.0
+	_qa_reset_views()
+	if scenario == "title_logo":
+		_qa_title_logo()
+		return
+	if scenario == "hud_closeup":
+		_qa_hud_closeup()
+		return
+	if scenario == "wave3_mid":
+		await _qa_live(3, &"veteran")
+		return
+	if scenario == "afterglow_on" or scenario == "afterglow_off":
+		set_afterglow(scenario == "afterglow_on")
+		await _qa_live(QA_AFTERGLOW_WAVE, &"ace")
+		return
+	if scenario == "blast_closeup":
+		_qa_blast_closeup()
+		return
+	if scenario == "plasma_cloud":
+		_qa_plasma_cloud()
+		return
+	if scenario == "shockwave_multi":
+		_qa_shockwave_multi()
+		return
+	if scenario == "finale_slowmo":
+		_qa_finale()
+		return
+	if scenario == "city_hit":
+		_qa_city_hit()
+		return
+	if scenario == "crt_on" or scenario == "crt_off":
+		crt.set_enabled(scenario == "crt_on")
+		await _qa_live(QA_CRT_WAVE, &"veteran")
+		return
 	if scenario == "bestiary":
 		_qa_bestiary()
 		return
@@ -430,6 +560,193 @@ func _qa_modes() -> void:
 		run.sim.strike_city(c)
 	run.advance_ticks(1 + roundi(Catalog.RETRY_DELAY_SECONDS / BattleSim.DT))
 	fx.clear()
+
+
+## Undo what the S4 scenarios change (HUD zoom, logo, live bot, afterglow toggle).
+func _qa_reset_views() -> void:
+	_qa_bot = null
+	title_logo.visible = false
+	hud.visible = true
+	var hud_layer := hud.get_parent() as CanvasLayer
+	hud_layer.transform = Transform2D.IDENTITY
+	apply_settings(SaveStore.game.settings())
+	afterglow.clear()
+	shockwave.clear()
+	shockwave.age_scale = 1.0
+	sparks.clear()
+	sparks.age_scale = 1.0
+	entities.age_scale = 1.0
+	entities.clear_ghosts()
+	structures.age_scale = 1.0
+	feel.reset()
+	feel.age_scale = 1.0
+	feel.base_zoom = 1.0
+	feel.step(0.0)
+	feel.apply_camera()
+	refresh_layout()
+
+
+## An empty wave-3 sky held still (no threats arrive), for the staged shader frames.
+func _qa_still_sky() -> BattleSim:
+	var hold: Array[SimSpawn] = [SimSpawn.new(1_000_000, Catalog.icbm(), 720.0, SimEnemy.TargetKind.CITY, 0)]
+	run.auto_step = false
+	run.start_run(QA_SEED, hold)
+	run.advance_ticks(roundi(Catalog.WAVE_INTRO_SECONDS / BattleSim.DT) + 1)
+	fx.clear()
+	shockwave.clear()
+	return run.sim
+
+
+## A battery's own blast at `at` (as if its interceptor had just arrived).
+func _qa_blast(s: BattleSim, battery: int, at: Vector2) -> SimExplosion:
+	var d := s.batteries[battery].def
+	return s.add_explosion(at, d.blast_radius, d.grow, d.hold, d.fade, d.damage, 0, battery, d.kill_score_mult)
+
+
+## One Flak blast at full size, its shockwave ring a third of the way out, camera at ×2.4.
+func _qa_blast_closeup() -> void:
+	var s := _qa_still_sky()
+	_qa_place(s, Catalog.icbm(), QA_BLAST_AT + Vector2(-150.0, -90.0), SimEnemy.TargetKind.CITY, 2, 0.0)
+	_qa_place(s, Catalog.mirv(), QA_BLAST_AT + Vector2(140.0, 70.0), SimEnemy.TargetKind.CITY, 3, 900.0)
+	var x := _qa_blast(s, 0, QA_BLAST_AT)
+	run.advance_ticks(roundi(x.grow / BattleSim.DT))
+	shockwave.advance(ShockwavePost.LIFE * 0.3)
+	_qa_freeze_post()
+	feel.base_zoom = QA_BLAST_ZOOM
+	feel.apply_camera()
+	camera.position = QA_BLAST_AT
+
+
+## A Plasma cloud mid-hold with three threats inside or at its edge, camera at ×1.9.
+func _qa_plasma_cloud() -> void:
+	var s := _qa_still_sky()
+	_qa_place(s, Catalog.icbm(), QA_PLASMA_AT + Vector2(-260.0, -120.0), SimEnemy.TargetKind.CITY, 1, 0.0)
+	_qa_place(s, Catalog.bunker(), QA_PLASMA_AT + Vector2(250.0, -60.0), SimEnemy.TargetKind.BATTERY, 2, 0.0)
+	var x := _qa_blast(s, 1, QA_PLASMA_AT)
+	run.advance_ticks(roundi((x.grow + x.hold * 0.4) / BattleSim.DT))
+	shockwave.clear()
+	_qa_freeze_post()
+	feel.base_zoom = QA_PLASMA_ZOOM
+	feel.apply_camera()
+	camera.position = QA_PLASMA_AT
+
+
+## Seven rings at once at staggered ages: Flak, Rail and Plasma blasts, an enemy ground impact
+## and a lost city.
+func _qa_shockwave_multi() -> void:
+	var s := _qa_still_sky()
+	var shots: Array[Array] = [[0, Vector2(330.0, 380.0)], [2, Vector2(1100.0, 300.0)], [1, Vector2(720.0, 560.0)],
+		[0, Vector2(480.0, 640.0)], [2, Vector2(980.0, 620.0)], [0, Vector2(860.0, 260.0)]]
+	for shot: Array in shots:
+		_qa_blast(s, int(shot[0]), shot[1] as Vector2)
+		run.advance_ticks(1)
+		shockwave.advance(QA_WAVE_STAGGER)
+	s.strike_city(4)
+	run.advance_ticks(2)
+	shockwave.advance(QA_WAVE_STAGGER * 2.0)
+	_qa_freeze_post()
+
+
+## The Carrier's core breaks: blasts around it, the FINALE event fires and the feel is caught
+## QA_FINALE_INTO seconds in (slow-mo, zoom on its way to 1.35, chroma pulse near its peak).
+func _qa_finale() -> void:
+	var s := _qa_still_sky()
+	var carrier := s.spawn_enemy(Catalog.carrier(), QA_FINALE_AT.x, SimEnemy.TargetKind.CITY, -1, 1.0) as SimCarrier
+	carrier.pos = QA_FINALE_AT
+	carrier.entering = false
+	carrier.speed = 0.0
+	carrier.launch_ticks = 1_000_000
+	for p: BossPart in carrier.parts:
+		p.hp = 0
+	_qa_blast(s, 1, QA_FINALE_AT + Vector2(-40.0, 10.0))
+	_qa_blast(s, 0, QA_FINALE_AT + Vector2(90.0, -30.0))
+	_qa_blast(s, 2, QA_FINALE_AT + Vector2(-120.0, -20.0))
+	s.emit_event(SimEvent.Type.FINALE, QA_FINALE_AT)
+	run.advance_ticks(8)
+	feel.step(QA_FINALE_INTO)
+	shockwave.advance(QA_FINALE_INTO * Catalog.FINALE_TIME_SCALE * 2.0)
+	_qa_freeze_post()
+	feel.apply_camera()
+
+
+## An ICBM has just flattened a city: collapse mid-fall, embers, red impact, alarm (2 cities left).
+func _qa_city_hit() -> void:
+	var s := _qa_still_sky()
+	for c: int in [0, 1, 4]:
+		s.cities[c].alive = false
+	var city := s.cities[QA_CITY_HIT]
+	var e := _qa_place(s, Catalog.icbm(), Vector2(city.x - 30.0, Catalog.CITY_BASE_Y - 40.0), SimEnemy.TargetKind.CITY,
+		QA_CITY_HIT, 0.0, 600.0)
+	e.speed = Catalog.icbm().speed * 3.0
+	structures.track_cities(s)
+	var guard := 0
+	while city.alive and guard < 240:
+		run.advance_ticks(1)
+		guard += 1
+	structures.track_cities(s)
+	structures.fx_clock += QA_CITY_HIT_INTO
+	feel.step(QA_CITY_HIT_INTO)
+	shockwave.advance(QA_CITY_HIT_INTO)
+	_qa_freeze_post()
+	feel.apply_camera()
+
+
+## Holds pulses and shockwave rings still while the capture settles.
+func _qa_freeze_post() -> void:
+	fx.age_scale = 0.0
+	shockwave.age_scale = 0.0
+	sparks.age_scale = 0.0
+	entities.age_scale = 0.0
+	structures.age_scale = 0.0
+	feel.age_scale = 0.0
+
+
+## The logo over an empty night sky (the title screen itself is S5).
+func _qa_title_logo() -> void:
+	var hold: Array[SimSpawn] = [SimSpawn.new(1_000_000, Catalog.icbm(), 720.0, SimEnemy.TargetKind.CITY, 0)]
+	run.auto_step = false
+	run.start_run(QA_SEED, hold)
+	run.advance_ticks(roundi(Catalog.WAVE_INTRO_SECONDS / BattleSim.DT) + 1)
+	fx.clear()
+	hud.visible = false
+	title_logo.visible = true
+
+
+## The HUD at 1.6× about its top-right corner: score, upgrade strip and wave counter, mid-wave 3.
+func _qa_hud_closeup() -> void:
+	run.auto_step = false
+	run.start_run(QA_SEED, [] as Array[SimSpawn], 3)
+	for id: StringName in [&"wide_warheads", &"ciws_turret", &"overclock"]:
+		run.sim.apply_upgrade(Catalog.upgrade(id))
+	run.advance_ticks(roundi(Catalog.WAVE_INTRO_SECONDS / BattleSim.DT) + 240)
+	run.sim.score = 48210
+	hud.shown_score = 48210.0
+	fx.clear()
+	var hud_layer := hud.get_parent() as CanvasLayer
+	var pivot := Vector2(hud.safe_rect.end.x, hud.safe_rect.position.y)
+	hud_layer.transform = Transform2D(0.0, Vector2(QA_HUD_ZOOM, QA_HUD_ZOOM), 0.0,
+		pivot - pivot * QA_HUD_ZOOM)
+
+
+## A bot plays `wave` (fast, then live for QA_LIVE_FRAMES frames) and keeps playing while the
+## capture settles, so trails and the afterglow buffer are in their running state.
+func _qa_live(wave: int, skill: StringName) -> void:
+	run.auto_step = false
+	run.start_run(QA_SEED, [] as Array[SimSpawn], wave)
+	run.set_paused(false)
+	fx.clear()
+	var bot := AutoPilot.new(QA_SEED, Catalog.bot_skill(skill))
+	for _t: int in QA_LIVE_WARM_TICKS:
+		for c: FireCommand in bot.think(run.sim):
+			run.sim.queue_command(c)
+		run.advance_ticks(1)
+	# The warm-up's blasts were never drawn: drop them rather than flash them all on frame one.
+	fx.clear()
+	afterglow.clear()
+	_qa_bot = bot
+	run.auto_step = true
+	for _f: int in QA_LIVE_FRAMES:
+		await get_tree().process_frame
 
 
 func _qa_place(s: BattleSim, def: EnemyDef, at: Vector2, kind: SimEnemy.TargetKind, index: int, aux: float,

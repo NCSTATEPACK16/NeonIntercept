@@ -218,38 +218,50 @@
         {
           "id": "S4.1",
           "title": "Render stack, Palette, neon tubes, afterglow, VectorFont",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T13:52Z after: NEON_VERIFY PASS session=S4 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=98s"
+          ]
         },
         {
           "id": "S4.2",
           "title": "Shaders: shockwave, plasma, CRT/bloom (Compatibility-safe)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T15:57Z after: NEON_VERIFY PASS session=S4 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=130s"
+          ]
         },
         {
           "id": "S4.3",
           "title": "Motion & feel: trails, particles, shake, hit-stop, slow-mo finale",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T16:17Z after: NEON_VERIFY PASS session=S4 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=138s"
+          ]
         },
         {
           "id": "S4.4",
           "title": "AudioSynth SFX (baked, time-sliced, web samples)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T16:35Z after: NEON_VERIFY PASS session=S4 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=152s"
+          ]
         },
         {
           "id": "S4.5",
           "title": "Music director (synthwave intensity loops, stingers)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T16:43Z after: NEON_VERIFY PASS session=S4 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=145s"
+          ]
         },
         {
           "id": "S4.6",
           "title": "Settings integration + performance pass (PERF.md)",
-          "status": "todo",
-          "notes": []
+          "status": "done",
+          "notes": [
+            "done 2026-12-11T17:11Z after: NEON_VERIFY PASS session=S4 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=153s"
+          ]
         }
       ],
       "branch": "s4-signal-and-noise",

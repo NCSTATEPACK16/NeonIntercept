@@ -4,6 +4,9 @@ extends Node
 ## web, user:// lives in IndexedDB; `persistent` is false when the browser won't keep it (the run
 ## screens show a non-blocking note).
 
+## Emitted after a setting changes and is saved; Main applies settings live from it.
+signal setting_changed(key: String, value: Variant)
+
 const DEFAULT_PATH := "user://neon_save.json"
 
 var path: String = DEFAULT_PATH
@@ -45,3 +48,4 @@ func record_run(score: int, wave: int, victory: bool, seed_value: int, best_comb
 func set_setting(key: String, value: Variant) -> void:
 	if game.set_setting(key, value):
 		save()
+		setting_changed.emit(key, game.settings()[key])

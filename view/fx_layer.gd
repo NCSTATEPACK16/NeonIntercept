@@ -14,7 +14,10 @@ const SPLIT_FLASH_LIFE := 0.45
 const HIT_FLASH_LIFE := 0.3
 const POINTS_LIFE := 0.9
 const POINTS_SIZE := 22
-const POINTS_RISE := 34.0
+const POINTS_RISE := 40.0
+## Combo labels punch in (DESIGN §10): scale 1.6 → 1.0 over 120 ms, then rise and fade.
+const PUNCH_SCALE := 1.6
+const PUNCH_SECONDS := 0.12
 const COMBO_LIFE := 1.1
 const COMBO_BASE_SIZE := 26
 const COMBO_SIZE_PER_K := 6
@@ -34,6 +37,13 @@ const TRACER_LIFE := 0.12
 const SHIELD_FLASH_LIFE := 0.6
 const REBUILD_FLASH_LIFE := 1.2
 const COMBO_NAMES: Array[String] = ["", "", "DOUBLE", "TRIPLE"]
+## Blast core (S4.2): a radial glow texture generated in code (white centre → transparent edge),
+## tinted by the blast-core ramp. GLOW_SPREAD: glow size relative to the blast radius.
+const GLOW_SIZE := 128
+const GLOW_SPREAD := 1.35
+const GLOW_ALPHA := 0.55
+const HOT_SPREAD := 0.7
+const HOT_ALPHA := 0.75
 
 
 class Pulse:
@@ -51,11 +61,20 @@ class Pulse:
 	var from: Vector2 = Vector2.ZERO
 
 
+## VectorFont cap height as a share of a TEXT pulse's nominal (font) size.
+const TEXT_HEIGHT_SHARE := 0.72
+
 enum PulseKind { KILL, MUZZLE, DRY, CITY, SPLIT, HIT, TEXT, RING, BEAM, ARC }
 
 var _pulses: Array[Pulse] = []
+static var _glow: GradientTexture2D = null
+## Set on the afterglow echo (S4.1): it draws `mirror_of`'s pulses (the same array) and the same
+## sim explosions into the afterglow buffer, never ages or adds pulses itself.
+var mirror_of: FxLayer = null
 ## Multiplies how fast pulses age (visual QA freezes them at 0 to capture short-lived tracers).
 var age_scale: float = 1.0
+## Game feel: VFX run at 20 % during a hit-stop (GameFeel.vfx_scale()).
+var feel_scale: float = 1.0
 
 
 func _ready() -> void:
@@ -67,7 +86,7 @@ func on_events(events: Array[SimEvent]) -> void:
 	for e: SimEvent in events:
 		match e.type:
 			SimEvent.Type.ENEMY_DESTROYED:
-				_add(e.pos, PulseKind.KILL, KILL_FLASH_LIFE + SPARK_LIFE, Palette.ENEMY_ICBM, 18.0, float(e.enemy_id))
+				_add(e.pos, PulseKind.KILL, KILL_FLASH_LIFE + SPARK_LIFE, Palette.threat(Palette.ENEMY_ICBM), 18.0, float(e.enemy_id))
 				if e.points > 0:
 					_add_text(e.pos, "+%d" % e.points, POINTS_LIFE, Palette.HUD_TEXT, POINTS_SIZE)
 				if e.value >= 2:
@@ -84,13 +103,13 @@ func on_events(events: Array[SimEvent]) -> void:
 					for b: SimBattery in s.batteries:
 						_add(b.launch_point() + Vector2(0.0, 40.0), PulseKind.DRY, 0.35, Palette.HUD_WARN, 30.0, 0.0)
 			SimEvent.Type.MIRV_SPLIT:
-				_add(e.pos, PulseKind.SPLIT, SPLIT_FLASH_LIFE, Palette.ENEMY_MIRV, 34.0, 0.0)
+				_add(e.pos, PulseKind.SPLIT, SPLIT_FLASH_LIFE, Palette.threat(Palette.ENEMY_MIRV), 34.0, 0.0)
 			SimEvent.Type.ENEMY_HIT:
 				var hit := s.find_enemy(e.enemy_id) if s != null else null
 				if hit != null:
 					_add(e.pos, PulseKind.HIT, HIT_FLASH_LIFE, enemy_color(hit.def.kind), 22.0, float(e.enemy_id))
 			SimEvent.Type.BOSS_LAUNCH:
-				_add(e.pos, PulseKind.RING, LAUNCH_FLASH_LIFE, Palette.BOSS, 60.0, 0.0)
+				_add(e.pos, PulseKind.RING, LAUNCH_FLASH_LIFE, Palette.threat(Palette.BOSS), 60.0, 0.0)
 			SimEvent.Type.BOSS_DEFLECT:
 				_add(e.pos, PulseKind.RING, DEFLECT_LIFE, Palette.CITY_LINE, 20.0, 0.0)
 			SimEvent.Type.BOSS_PLATE_BROKEN:
@@ -98,14 +117,14 @@ func on_events(events: Array[SimEvent]) -> void:
 				if e.points > 0:
 					_add_text(e.pos, "+%d" % e.points, POINTS_LIFE, Palette.HUD_TEXT, POINTS_SIZE)
 			SimEvent.Type.BOSS_DEFEATED:
-				_add(e.pos, PulseKind.CITY, BOSS_BREAK_LIFE, Palette.BOSS, 160.0, 0.0)
+				_add(e.pos, PulseKind.CITY, BOSS_BREAK_LIFE, Palette.threat(Palette.BOSS), 160.0, 0.0)
 			SimEvent.Type.LANCER_BEAM:
 				var lancer := s.find_enemy(e.enemy_id) as SimLancer if s != null else null
 				if lancer != null:
-					_add(e.pos, PulseKind.BEAM, BEAM_LIFE, Palette.BOSS_LANCER, 10.0, 0.0)
+					_add(e.pos, PulseKind.BEAM, BEAM_LIFE, Palette.threat(Palette.BOSS_LANCER), 10.0, 0.0)
 					_pulses[_pulses.size() - 1].from = lancer.tip()
 			SimEvent.Type.BAY_OPEN:
-				_add(e.pos, PulseKind.RING, BAY_FLASH_LIFE, Palette.BOSS_MOTHERSHIP, 48.0, 0.0)
+				_add(e.pos, PulseKind.RING, BAY_FLASH_LIFE, Palette.threat(Palette.BOSS_MOTHERSHIP), 48.0, 0.0)
 			SimEvent.Type.FINALE:
 				_add(e.pos, PulseKind.RING, FINALE_LIFE, Palette.BLAST_CORE_A, 420.0, 0.0)
 			SimEvent.Type.CITY_DESTROYED:
@@ -132,20 +151,20 @@ func on_events(events: Array[SimEvent]) -> void:
 static func enemy_color(kind: EnemyDef.Kind) -> Color:
 	match kind:
 		EnemyDef.Kind.MIRV, EnemyDef.Kind.MIRV_CHILD:
-			return Palette.ENEMY_MIRV
+			return Palette.threat(Palette.ENEMY_MIRV)
 		EnemyDef.Kind.BUNKER:
-			return Palette.ENEMY_BUNKER
+			return Palette.threat(Palette.ENEMY_BUNKER)
 		EnemyDef.Kind.STEALTH:
-			return Palette.ENEMY_STEALTH
+			return Palette.threat(Palette.ENEMY_STEALTH)
 		EnemyDef.Kind.EMP_DRONE:
-			return Palette.ENEMY_EMP
+			return Palette.threat(Palette.ENEMY_EMP)
 		EnemyDef.Kind.LANCER:
-			return Palette.BOSS_LANCER
+			return Palette.threat(Palette.BOSS_LANCER)
 		EnemyDef.Kind.MOTHERSHIP:
-			return Palette.BOSS_MOTHERSHIP
+			return Palette.threat(Palette.BOSS_MOTHERSHIP)
 		EnemyDef.Kind.CARRIER:
-			return Palette.BOSS
-	return Palette.ENEMY_ICBM
+			return Palette.threat(Palette.BOSS)
+	return Palette.threat(Palette.ENEMY_ICBM)
 
 
 ## DOUBLE, TRIPLE, then ×4 … ×8 (DESIGN §8).
@@ -191,11 +210,24 @@ func _add(at: Vector2, kind: PulseKind, life: float, color: Color, size: float, 
 	_pulses.append(p)
 
 
+## Makes this layer the afterglow echo of `source`.
+func mirror(source: FxLayer) -> void:
+	mirror_of = source
+	_pulses = source._pulses
+
+
 func _process(delta: float) -> void:
 	super._process(delta)
+	if mirror_of != null:
+		anim_time = mirror_of.anim_time
+		age_scale = mirror_of.age_scale
+		# Exponential moving average with AfterglowFade: buffer = buffer·(1−a) + a·fx, so still
+		# FX converge to their real brightness and vanished FX linger and fade.
+		modulate.a = 1.0 - exp(-delta / AfterglowFade.DECAY_SECONDS)
+		return
 	var i := 0
 	while i < _pulses.size():
-		_pulses[i].age += delta * age_scale
+		_pulses[i].age += delta * age_scale * feel_scale
 		if _pulses[i].age >= _pulses[i].life:
 			_pulses.remove_at(i)
 		else:
@@ -206,6 +238,13 @@ func clear() -> void:
 	_pulses.clear()
 
 
+func pulse_count() -> int:
+	return _pulses.size()
+
+
+var _neon: NeonBatch = NeonBatch.new()
+
+
 func _draw() -> void:
 	var s := sim()
 	if s != null:
@@ -213,6 +252,8 @@ func _draw() -> void:
 			_draw_explosion(s, x)
 	for p: Pulse in _pulses:
 		_draw_pulse(p)
+	# Rings, arcs and popup text are one NeonBatch, drawn on top (DESIGN §16 draw calls).
+	_neon.flush(self)
 
 
 func _draw_explosion(s: BattleSim, x: SimExplosion) -> void:
@@ -226,8 +267,8 @@ func _draw_explosion(s: BattleSim, x: SimExplosion) -> void:
 	if t > x.grow + x.hold:
 		fade = clampf(1.0 - (t - x.grow - x.hold) / maxf(x.fade, 0.001), 0.0, 1.0)
 	if not x.harmful:
-		draw_circle(x.pos, r, Color(Palette.ENEMY_ICBM, 0.22 * fade))
-		Neon.circle(self, x.pos, r, Color(Palette.ENEMY_ICBM, fade), 0.8)
+		draw_circle(x.pos, r, Color(Palette.threat(Palette.ENEMY_ICBM), 0.22 * fade))
+		_neon.add_arc(x.pos, r, 0.0, TAU, Color(Palette.threat(Palette.ENEMY_ICBM), fade), 0.8, Neon.CIRCLE_SEGMENTS)
 		return
 	var kind := s.batteries[x.owner_battery].def.kind if x.owner_battery >= 0 else WeaponDef.Kind.FLAK
 	if kind == WeaponDef.Kind.PLASMA and not x.drone_burst:
@@ -237,27 +278,23 @@ func _draw_explosion(s: BattleSim, x: SimExplosion) -> void:
 	if x.bomblet:
 		# Cluster Flak: a thin tether back to the parent blast's centre, and its ring.
 		draw_line(x.parent_pos, x.pos, Color(ring, 0.35 * fade), 1.0, true)
-		Neon.circle(self, x.parent_pos, x.parent_pos.distance_to(x.pos), Color(ring, 0.18 * fade), 0.4, 40)
-	if t < BattleSim.DT * 2.0:
+		_neon.add_arc(x.parent_pos, x.parent_pos.distance_to(x.pos), 0.0, TAU, Color(ring, 0.18 * fade), 0.4, 40)
+	if t < BattleSim.DT * 2.0 and not FxSettings.reduce_flashes:
 		draw_circle(x.pos, r * 1.6, Color(Palette.BLAST_CORE_A, 0.5))
-	draw_circle(x.pos, r, Color(Palette.blast_core(u), 0.22 * fade))
-	draw_circle(x.pos, r * 0.55, Color(Palette.blast_core(u * 0.6), 0.35 * fade))
-	Neon.circle(self, x.pos, r, Color(ring, fade))
-	Neon.circle(self, x.pos, r * 1.25 + 10.0 * u, Color(ring, 0.25 * fade), 0.5)
+	draw_glow(x.pos, r * GLOW_SPREAD, Color(Palette.blast_core(u), GLOW_ALPHA * fade))
+	draw_glow(x.pos, r * HOT_SPREAD, Color(Palette.blast_core(u * 0.6), HOT_ALPHA * fade))
+	_neon.add_arc(x.pos, r, 0.0, TAU, Color(ring, fade), 1.0, Neon.CIRCLE_SEGMENTS)
+	_neon.add_arc(x.pos, r * 1.25 + 10.0 * u, 0.0, TAU, Color(ring, 0.25 * fade), 0.5, Neon.CIRCLE_SEGMENTS)
 
 
+## The cloud's rim (its true hit radius) and counter-rotating arcs; PlasmaLayer draws the fire.
 func _draw_plasma(x: SimExplosion, r: float, t: float, fade: float) -> void:
-	var pulse := 0.5 + 0.5 * sin(t * 9.0)
-	var tint := Palette.PLASMA_A.lerp(Palette.PLASMA_B, pulse)
-	draw_circle(x.pos, r, Color(tint, 0.16 * fade))
-	draw_circle(x.pos, r * 0.7, Color(Palette.PLASMA_B, 0.12 * fade))
-	draw_circle(x.pos, r * 0.35, Color(Palette.BLAST_CORE_A, 0.10 * fade))
-	Neon.circle(self, x.pos, r, Color(Palette.PLASMA_A, fade), 1.0, 64)
+	_neon.add_arc(x.pos, r, 0.0, TAU, Color(Palette.PLASMA_A, fade), 1.0, 64)
 	for k: int in 3:
 		var rr := r * (0.45 + 0.17 * float(k))
 		var a0 := t * (1.5 + float(k)) * (1.0 if k % 2 == 0 else -1.0)
-		Neon.arc(self, x.pos, rr, a0, a0 + PI * 0.6, Color(Palette.PLASMA_B, 0.6 * fade), 0.5, 16)
-		Neon.arc(self, x.pos, rr, a0 + PI, a0 + PI * 1.6, Color(Palette.PLASMA_B, 0.6 * fade), 0.5, 16)
+		_neon.add_arc(x.pos, rr, a0, a0 + PI * 0.6, Color(Palette.PLASMA_B, 0.6 * fade), 0.5, 16)
+		_neon.add_arc(x.pos, rr, a0 + PI, a0 + PI * 1.6, Color(Palette.PLASMA_B, 0.6 * fade), 0.5, 16)
 
 
 func _draw_pulse(p: Pulse) -> void:
@@ -266,7 +303,7 @@ func _draw_pulse(p: Pulse) -> void:
 		PulseKind.KILL:
 			var flash := clampf(1.0 - p.age / KILL_FLASH_LIFE, 0.0, 1.0)
 			if flash > 0.0:
-				draw_circle(p.pos, p.size * flash, Color(Palette.BLAST_CORE_A, 0.9 * flash))
+				draw_circle(p.pos, p.size * flash, flash_color(p.color, 0.9 * flash))
 			for i: int in SPARKS:
 				var ang := TAU * float(i) / float(SPARKS) + p.spin
 				var dir := Vector2.from_angle(ang)
@@ -276,12 +313,12 @@ func _draw_pulse(p: Pulse) -> void:
 		PulseKind.MUZZLE:
 			draw_circle(p.pos, p.size * (1.0 - k), Color(p.color, 0.8 * (1.0 - k)))
 		PulseKind.DRY:
-			Neon.circle(self, p.pos, p.size * (0.5 + k), Color(p.color, 1.0 - k), 0.6, 24)
+			_neon.add_arc(p.pos, p.size * (0.5 + k), 0.0, TAU, Color(p.color, 1.0 - k), 0.6, 24)
 		PulseKind.SPLIT:
-			draw_circle(p.pos, p.size * (1.0 - k) * 0.6, Color(Palette.BLAST_CORE_A, 0.8 * (1.0 - k)))
-			Neon.circle(self, p.pos, p.size * (0.3 + 1.4 * k), Color(p.color, 1.0 - k), 0.7, 32)
+			draw_circle(p.pos, p.size * (1.0 - k) * 0.6, flash_color(p.color, 0.8 * (1.0 - k)))
+			_neon.add_arc(p.pos, p.size * (0.3 + 1.4 * k), 0.0, TAU, Color(p.color, 1.0 - k), 0.7, 32)
 		PulseKind.HIT:
-			Neon.circle(self, p.pos, p.size * (0.4 + 0.8 * k), Color(p.color, 1.0 - k), 0.6, 6)
+			_neon.add_arc(p.pos, p.size * (0.4 + 0.8 * k), 0.0, TAU, Color(p.color, 1.0 - k), 0.6, 6)
 			for i: int in 6:
 				var dir := Vector2.from_angle(TAU * float(i) / 6.0 + p.spin)
 				draw_line(p.pos + dir * 10.0 * (1.0 + k), p.pos + dir * 18.0 * (1.0 + k), Color(Palette.BLAST_CORE_B, 1.0 - k), 1.5, true)
@@ -294,19 +331,51 @@ func _draw_pulse(p: Pulse) -> void:
 			_draw_arc(p, k)
 		PulseKind.RING:
 			draw_circle(p.pos, p.size * k, Color(p.color, 0.12 * (1.0 - k)))
-			Neon.circle(self, p.pos, maxf(1.0, p.size * k), Color(p.color, 1.0 - k), 0.8, 48)
+			_neon.add_arc(p.pos, maxf(1.0, p.size * k), 0.0, TAU, Color(p.color, 1.0 - k), 0.8, 48)
 		PulseKind.TEXT:
-			var font := ThemeDB.fallback_font
-			var size := roundi(p.size)
-			var width := font.get_string_size(p.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-			var at := p.pos + Vector2(-width * 0.5, -POINTS_RISE * k)
+			# Popups and combo labels in the stroke font (DESIGN §11); `size` is the cap height.
 			var alpha := 1.0 - k * k
-			draw_string_outline(font, at, p.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, maxi(3, size / 6),
-				Color(p.color, 0.25 * alpha))
-			draw_string(font, at, p.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(p.color, alpha))
+			var height := p.size * TEXT_HEIGHT_SHARE * (punch(p.age) if p.family >= 0 else 1.0)
+			var at := p.pos + Vector2(0.0, -POINTS_RISE * k)
+			VectorFont.add_to(_neon, p.text, at - Vector2(VectorFont.measure(p.text, height) * 0.5, height * 0.5), height,
+				Color(p.color, alpha))
 		PulseKind.CITY:
 			draw_circle(p.pos, p.size * (0.4 + k), Color(p.color, 0.35 * (1.0 - k)))
-			Neon.circle(self, p.pos, p.size * (0.4 + 1.2 * k), Color(Palette.BLAST_CORE_C, 1.0 - k))
+			_neon.add_arc(p.pos, p.size * (0.4 + 1.2 * k), 0.0, TAU, Color(Palette.BLAST_CORE_C, 1.0 - k), 1.0, Neon.CIRCLE_SEGMENTS)
+
+
+## The shared radial glow: bright centre, smooth falloff to nothing at the edge.
+static func glow_texture() -> GradientTexture2D:
+	if _glow == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.25, 0.6, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.7), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0)])
+		_glow = GradientTexture2D.new()
+		_glow.gradient = g
+		_glow.width = GLOW_SIZE
+		_glow.height = GLOW_SIZE
+		_glow.fill = GradientTexture2D.FILL_RADIAL
+		_glow.fill_from = Vector2(0.5, 0.5)
+		_glow.fill_to = Vector2(1.0, 0.5)
+	return _glow
+
+
+## A soft additive glow of radius `radius` tinted `tint`.
+func draw_glow(at: Vector2, radius: float, tint: Color) -> void:
+	draw_texture_rect(glow_texture(), Rect2(at - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false, tint)
+
+
+## Combo label scale at `age` seconds: PUNCH_SCALE easing out to 1 over PUNCH_SECONDS.
+static func punch(age: float) -> float:
+	var k := clampf(age / PUNCH_SECONDS, 0.0, 1.0)
+	return lerpf(PUNCH_SCALE, 1.0, 1.0 - (1.0 - k) * (1.0 - k))
+
+
+## A white flash, or (Reduce Flashes) a dim flash in the event's own colour.
+static func flash_color(tint: Color, alpha: float) -> Color:
+	if FxSettings.reduce_flashes:
+		return Color(tint, alpha * FxSettings.REDUCED_CHROMA)
+	return Color(Palette.BLAST_CORE_A, alpha)
 
 
 ## Chain-lightning: a jagged bolt (seeded per target so it doesn't flicker) with a bright core.
