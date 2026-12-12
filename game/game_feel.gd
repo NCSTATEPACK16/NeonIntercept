@@ -52,6 +52,9 @@ func reset() -> void:
 
 
 func on_events(events: Array[SimEvent]) -> void:
+	# The title's attract battle (V2.1) never shakes, stops or slows the camera.
+	if run != null and run.attract:
+		return
 	for e: SimEvent in events:
 		match e.type:
 			SimEvent.Type.CITY_DESTROYED:

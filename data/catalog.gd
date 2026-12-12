@@ -54,6 +54,11 @@ const SALVO_SPREAD_SECONDS := 0.35
 const WAVE_CLEAR_SECONDS := 1.0
 const TALLY_SECONDS := 2.0
 const RETRY_DELAY_SECONDS := 1.0
+## V2.1 attract mode (title screen): the directed waves the demo cycles through, the bot that plays
+## them, and the pause after a demo wave clears or falls before the next one starts.
+const ATTRACT_WAVES: Array[int] = [4, 7, 5, 11, 9, 13]
+const ATTRACT_SKILL := &"ace"
+const ATTRACT_RESTART_SECONDS := 2.0
 ## Boss waves spend this share of B(w) on escorts (DESIGN §7).
 const BOSS_ESCORT_SHARE := 0.6
 ## Minimum share of the escort budget spent on Standard ICBMs: waves 2–4 (DESIGN §7) / later waves.

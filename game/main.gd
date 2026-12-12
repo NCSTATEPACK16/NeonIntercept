@@ -34,6 +34,8 @@ const QA_FINALE_AT := Vector2(820.0, 300.0)
 const QA_FINALE_INTO := 0.55
 const QA_CITY_HIT := 3
 const QA_CITY_HIT_INTO := 0.3
+## V2.1 title frame: ticks of attract battle before the freeze.
+const QA_TITLE_WARM_TICKS := 600
 
 @onready var run: RunController = %RunController
 @onready var camera: Camera2D = %Camera
@@ -45,6 +47,7 @@ const QA_CITY_HIT_INTO := 0.3
 @onready var strip: UpgradeStrip = %UpgradeStrip
 @onready var mode_panel: ModePanel = %ModePanel
 @onready var title_logo: TitleLogo = %TitleLogo
+@onready var title_screen: TitleScreen = %TitleScreen
 @onready var afterglow: Afterglow = %Afterglow
 @onready var fx_echo: FxLayer = %FxEcho
 @onready var plasma: PlasmaLayer = %Plasma
@@ -63,6 +66,9 @@ var _last_touch_msec: int = -100_000
 var _logical_size: Vector2 = Vector2.ZERO
 ## Visual QA: a bot that keeps playing live while the capture settles (null in normal play).
 var _qa_bot: AutoPilot = null
+## V2.1: the bot that plays the title's attract battle (rebuilt with each attract run).
+var _attract_bot: AutoPilot = null
+var _attract_sim: BattleSim = null
 
 
 func _ready() -> void:
@@ -78,6 +84,7 @@ func _ready() -> void:
 	tally_panel.bind(run)
 	strip.bind(run)
 	mode_panel.bind(run)
+	title_screen.bind(run, title_logo)
 	fx_echo.mirror(fx)
 	apply_settings(SaveStore.game.settings())
 	SaveStore.setting_changed.connect(_on_setting_changed)
@@ -94,8 +101,8 @@ func _ready() -> void:
 	run.sim_events.connect(music.on_events)
 	get_viewport().size_changed.connect(refresh_layout)
 	refresh_layout()
-	run.start_run(_pick_seed())
-	print("NEON_BOOT ok")
+	show_title()
+	print("NEON_BOOT ok autotest=%d" % int(autotest))
 	WebHooks.mark_ready()
 
 
@@ -103,6 +110,19 @@ func _pick_seed() -> int:
 	if autotest or DisplayServer.get_name() == "headless":
 		return DEFAULT_SEED
 	return int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
+
+
+## V2.1: the title screen over a live attract battle (WebHooks "TITLE").
+func show_title() -> void:
+	run.start_attract(_pick_seed(), Catalog.ATTRACT_WAVES[0])
+	afterglow.clear()
+	shockwave.clear()
+	feel.reset()
+	title_screen.replay()
+	if autotest:
+		# The web smoke taps DEPLOY as soon as the page is ready: no build-in, no fade.
+		title_screen.snap()
+		title_screen.skip_intro()
 
 
 ## Starts a run in `mode` (DESIGN §7). Endless is refused until the first victory. The Daily Strike
@@ -174,6 +194,20 @@ func _process(_delta: float) -> void:
 	if _qa_bot != null and run.state == RunController.State.PLAYING:
 		for c: FireCommand in _qa_bot.think(run.sim):
 			run.sim.queue_command(c)
+	_drive_attract()
+
+
+## Feeds the attract battle's bot; a new attract run gets a new bot.
+func _drive_attract() -> void:
+	if not run.attract or run.state != RunController.State.TITLE:
+		_attract_bot = null
+		_attract_sim = null
+		return
+	if run.sim != _attract_sim:
+		_attract_sim = run.sim
+		_attract_bot = AutoPilot.new(run.sim.run_seed, Catalog.bot_skill(Catalog.ATTRACT_SKILL))
+	for c: FireCommand in _attract_bot.think(run.sim):
+		run.sim.queue_command(c)
 
 
 func refresh_layout() -> void:
@@ -192,6 +226,7 @@ func apply_layout(logical: Vector2, safe: Rect2) -> void:
 	tally_panel.apply_layout(safe)
 	strip.position = Vector2(safe.get_center().x, safe.position.y + Hud.STRIP_TOP)
 	mode_panel.apply_layout(safe)
+	title_screen.apply_layout(safe)
 	title_logo.apply_layout(safe)
 
 
@@ -229,6 +264,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if run.state == RunController.State.DRAFT:
 		_draft_key(event)
 		return
+	if run.state == RunController.State.TITLE:
+		if event.is_action_pressed(&"ui_accept") and title_screen.interactive():
+			_deploy(RunModes.Mode.RUN)
+		return
 	if event.is_action_pressed(&"arm_flak"):
 		run.arm(0)
 	elif event.is_action_pressed(&"arm_plasma"):
@@ -262,7 +301,22 @@ func _reroll() -> void:
 		sfx.play(&"reroll")
 
 
+## A title or run-over button: starts `mode` with a click and a flash (refused ENDLESS: a dry click).
+func _deploy(mode: RunModes.Mode) -> void:
+	if start_mode(mode):
+		sfx.play(&"ui_tap")
+	else:
+		sfx.play(&"dry_click")
+
+
 func _tap(screen_position: Vector2) -> void:
+	if run.state == RunController.State.TITLE:
+		# A tap on a button works at once, even mid build-in; anywhere else skips the build-in.
+		var choice := title_screen.hit(screen_position)
+		title_screen.skip_intro()
+		if choice >= 0:
+			_deploy(choice as RunModes.Mode)
+		return
 	if run.state == RunController.State.DRAFT and not run.paused:
 		# The HUD canvas layer has no transform: screen (viewport) coordinates are its coordinates.
 		var target := draft_screen.hit(screen_position)
@@ -287,7 +341,7 @@ func _tap(screen_position: Vector2) -> void:
 func qa_scenarios() -> PackedStringArray:
 	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft", "modes",
 		"title_logo", "hud_closeup", "wave3_mid", "afterglow_on", "afterglow_off", "blast_closeup", "plasma_cloud",
-		"shockwave_multi", "crt_on", "crt_off", "finale_slowmo", "city_hit"])
+		"shockwave_multi", "crt_on", "crt_off", "finale_slowmo", "city_hit", "title"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
@@ -297,6 +351,9 @@ func qa_prepare(scenario: String) -> void:
 	_qa_reset_views()
 	if scenario == "title_logo":
 		_qa_title_logo()
+		return
+	if scenario == "title":
+		_qa_title()
 		return
 	if scenario == "hud_closeup":
 		_qa_hud_closeup()
@@ -565,6 +622,9 @@ func _qa_modes() -> void:
 ## Undo what the S4 scenarios change (HUD zoom, logo, live bot, afterglow toggle).
 func _qa_reset_views() -> void:
 	_qa_bot = null
+	title_screen.instant = true
+	title_screen.age_scale = 1.0
+	title_logo.age_scale = 1.0
 	title_logo.visible = false
 	hud.visible = true
 	var hud_layer := hud.get_parent() as CanvasLayer
@@ -710,6 +770,24 @@ func _qa_title_logo() -> void:
 	fx.clear()
 	hud.visible = false
 	title_logo.visible = true
+
+
+## V2.1: the title over its attract battle, mid-fight, logo landed with the glint mid-sweep.
+func _qa_title() -> void:
+	run.auto_step = false
+	run.start_attract(QA_SEED, Catalog.ATTRACT_WAVES[1])
+	var bot := AutoPilot.new(QA_SEED, Catalog.bot_skill(Catalog.ATTRACT_SKILL))
+	for _i: int in QA_TITLE_WARM_TICKS:
+		for c: FireCommand in bot.think(run.sim):
+			run.sim.queue_command(c)
+		run.advance_ticks(1)
+	title_screen.snap()
+	title_screen.time = TitleScreen.MENU_DELAY + TitleScreen.MENU_IN + 1.0
+	title_screen.age_scale = 0.0
+	title_logo.time = TitleLogo.build_seconds() + TitleLogo.GLINT_CROSS * 0.45
+	title_logo.age_scale = 0.0
+	fx.age_scale = 0.0
+	sparks.age_scale = 0.0
 
 
 ## The HUD at 1.6× about its top-right corner: score, upgrade strip and wave counter, mid-wave 3.

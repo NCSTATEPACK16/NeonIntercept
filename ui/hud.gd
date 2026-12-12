@@ -159,6 +159,9 @@ func _draw_alarm(level: float) -> void:
 
 
 func _draw() -> void:
+	# The title screen (V2.1) owns the screen during the attract battle.
+	if run != null and run.state == RunController.State.TITLE:
+		return
 	var level := alarm_level()
 	if level > 0.0:
 		_draw_alarm(level)

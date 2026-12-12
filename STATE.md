@@ -2,16 +2,17 @@
 _Rolling handoff note. Rewrite the sections each turn and keep it under 120 lines. History lives in `git log` and `docs/DECISIONS.md`._
 
 ## Now
-- Session: S4 (SIGNAL AND NOISE), 6/6 milestones done (complete; awaiting the S4 human checkpoint)
-- Turn: 6
-- Active milestone: none (S4 complete). Next session: S5.1 on the Mac.
-- Last verify: NEON_VERIFY PASS session=S4 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=153s (181 tests)
-- Host: cloud (S1–S4, `NeonIntercept` environment) · Mac (S5)
-- Branch: s4-signal-and-noise (cut from origin/main after S3 was merged in PR #3; pushed, upstream set)
+- Session: **v2 "cinematic" pass** (D037, docs/V2_PLAN.md), between S4 (6/6 done, merged in PR #4) and S5. v2 milestones live in docs/V2_PLAN.md, not MILESTONES.json.
+- Turn: 7
+- Active milestone: V2.2 Destruction (V2.1 Title + attract mode done)
+- Last verify: NEON_VERIFY PASS session=S4 gates=G0,G1,G2,G3,G4,G5,G6,G7,G8 skipped=none elapsed=178s (191 tests)
+- Host: cloud (S1–S4 + v2, `NeonIntercept` environment) · Mac (S5)
+- Branch: claude/wizardly-fermi-7y0rai (cut from origin/main 9469d69 after S4 merged)
 - Godot: 4.7.2-stable (cloud setup script pin)
 - Machine: Linux x86_64 · Godot 4.7.2.stable.official.ed1daf0bf · node v22.23.5 · Xvfb :99 (llvmpipe). If G6/G7 fail with no WebGL2 or X11 display, Xvfb isn't running: `(nohup Xvfb "$DISPLAY" -screen 0 2732x2048x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &)`.
 
 ## Next
+0. v2: V2.2 destruction (DebrisLayer shards/smoke/core flash) → V2.3 shooting → V2.4 wave cinematics → V2.5 HUD polish. V2.1 built: boot → TITLE over a bot-played attract battle (`RunController.start_attract`, `Catalog.ATTRACT_*`, `Main._drive_attract`), `TitleScreen` (letterbox, DEPLOY at 55 %, DAILY, ENDLESS, records, DEMO tag), `TitleLogo` build-in (letter drop + strike flash, chroma split, glint). Attract is silent, shake-free, never records. Fixed `WebHooks.is_autotest()` on web (it was always false). S5.2 must build on TitleScreen (RECORDS/SETTINGS buttons).
 1. S4 human checkpoint (Bradner Team): review/merge `s4-signal-and-noise` (one PR for all of S4, as asked), then the "wow" check in sessions/S4 (web export served locally on desktop, iPad, iPhone with sound; CRT taste; motion comfort).
 2. S5.1 on the Mac (iOS build pipeline). The S5 settings screen calls `Main.set_setting(key, value)`; everything applies live via `SaveStore.setting_changed`.
 - S4.6 built (D036): settings apply live + persist (`SaveStore.setting_changed`, `Main.set_setting`, `AudioBuses` volumes, HUD show-FPS). Perf: `SimBench` (tests/perf/sim_bench.gd) 2.50 → 0.67 ms/step in the cloud via a packed per-tick enemy index + box pre-test in `BattleSim._collide` (same hits/order; brute-force test); draw calls 809/712 → 59–69 via `NeonBatch` (VectorFont, Structures, Fx), `LineBatch`, `FillBatch` (EntityLayer: trail strips, fills, neon, details) and a one-call terrain grid. `tools/perf_bench.gd` + docs/PERF.md (llvmpipe fps 12.8 @1440×1080, 4.3 @2732×2048: informational, D023). Tests: unit/test_perf_budget (2), acceptance/test_settings_live (1).
@@ -35,6 +36,7 @@ _Rolling handoff note. Rewrite the sections each turn and keep it under 120 line
 - MCP (godot-mcp-runtime) works in the cloud: run_project → simulate_input mouse click → take_screenshot → stop_project all OK; project.godot left clean.
 
 ## Visual QA verdicts (latest)
+- V2.1 `title.png`: letterboxed attract battle (plasma cloud, flak blasts, trails) behind the cyan NEON INTERCEPT logo with its magenta/cyan chroma split and a magenta subtitle on rules; DEPLOY (breathing corner brackets) centred, DAILY STRIKE amber, ENDLESS greyed "WIN A RUN TO UNLOCK"; records in the bottom bar. `boot.png` = the title as a player first sees it, with DEMO PLAY top-right. Reads as a title screen, not a paused game.
 - S4.6 after batching: `chaos.png` / `hud_closeup.png` / `bestiary.png` / `shockwave_multi.png` match the pre-batching look (stroke text, city/silo tubes, boss fills under outlines, rings). The first pass drew gradient trails as split AA multilines, which looked beaded; fixed by drawing trails as feathered gradient triangle strips (`FillBatch.add_strip`), now smooth again.
 - S4.3 `finale_slowmo.png`: zoomed toward the Carrier kill, a huge shockwave ring, plasma + two flak cores, sparks split into RGB by the chroma pulse; reads as a climax. `city_hit.png`: city 4 mid-collapse in a red impact with a rising shockwave, rubble embers on the dead cities, red tension pulse on the screen edges (2 cities left). `chaos.png`: tapered interceptor trails and shorter enemy smoke; still readable.
 - S4.2 `blast_closeup.png` (×2.4): Flak blast is a hot white→amber radial core inside a cyan neon rim with a soft shockwave halo beyond; first pass was flat grey/cream discs (fixed with the generated radial glow). `plasma_cloud.png` (×1.9): churning magenta/violet fbm fire under the crisp rim and counter-rotating arcs; reads as plasma. `shockwave_multi.png`: 5 blasts + plasma + ground impact; older rings show as faint expanding halos (ring light raised 0.008 → 0.012 so they read over black). `crt_on.png` vs `crt_off.png`: barrel bend with a thin dark bezel, scanlines, vignette, bloom on trails; HUD stays crisp above it. `build/qa/web/smoke.png` (WebGL2, 1180×820): plasma fbm, CRT and a fading shockwave ring all render; no shader errors in the browser console. The aperture mask shows faint colour fringes on city outlines at small windows (acceptable; revisit in S4.6 perf/settings).

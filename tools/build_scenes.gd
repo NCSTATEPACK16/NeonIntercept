@@ -41,6 +41,7 @@ const SCREENS: Array[Array] = [
 	["TallyPanel", "res://ui/tally_panel.gd"],
 	["DraftScreen", "res://ui/draft_screen.gd"],
 	["ModePanel", "res://ui/mode_panel.gd"],
+	["TitleScreen", "res://ui/title_screen.gd"],
 	["TitleLogo", "res://ui/title_logo.gd"],
 ]
 

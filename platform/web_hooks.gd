@@ -36,6 +36,9 @@ static func is_autotest() -> bool:
 	if OS.get_cmdline_user_args().has("--autotest"):
 		return true
 	if OS.has_feature("web"):
-		var found: Variant = JavaScriptBridge.eval("new URLSearchParams(window.location.search).has('autotest')", true)
-		return found == true
+		# The bridge hands a JS boolean back as an int, so ask for a string (V2.1 fix: comparing the
+		# result with `true` was always false, and autotest was never detected on the web).
+		var found: Variant = JavaScriptBridge.eval(
+			"new URLSearchParams(window.location.search).has('autotest') ? 'yes' : 'no'", true)
+		return str(found) == "yes"
 	return false
