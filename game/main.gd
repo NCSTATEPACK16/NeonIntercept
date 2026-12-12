@@ -49,6 +49,10 @@ const QA_LAUNCH_ZOOM := 1.6
 const QA_KILL_AT := Vector2(700.0, 420.0)
 const QA_KILL_SHATTER := 0.16
 const QA_KILL_ZOOM := 2.2
+## v3 close_call: two ICBMs caught just above the left cities.
+const QA_CLOSE_AT := Vector2(420.0, 885.0)
+const QA_CLOSE_AFTER := 0.25
+const QA_CLOSE_ZOOM := 1.7
 ## V2.1 title frame: ticks of attract battle before the freeze.
 const QA_TITLE_WARM_TICKS := 600
 
@@ -365,7 +369,8 @@ func _tap(screen_position: Vector2) -> void:
 func qa_scenarios() -> PackedStringArray:
 	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft", "modes",
 		"title_logo", "hud_closeup", "wave3_mid", "afterglow_on", "afterglow_off", "blast_closeup", "plasma_cloud",
-		"shockwave_multi", "crt_on", "crt_off", "finale_slowmo", "city_hit", "title", "kill_closeup", "launch_closeup", "wave_card", "boss_card", "wave_secured"])
+		"shockwave_multi", "crt_on", "crt_off", "finale_slowmo", "city_hit", "title", "kill_closeup", "launch_closeup", "wave_card", "boss_card", "wave_secured",
+		"close_call"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
@@ -384,6 +389,9 @@ func qa_prepare(scenario: String) -> void:
 		return
 	if scenario == "launch_closeup":
 		_qa_launch_closeup()
+		return
+	if scenario == "close_call":
+		_qa_close_call()
 		return
 	if scenario == "wave_card" or scenario == "boss_card":
 		_qa_wave_card(QA_CARD_WAVE if scenario == "wave_card" else Catalog.LANCER_SLOT)
@@ -746,6 +754,22 @@ func _qa_kill_closeup() -> void:
 	feel.base_zoom = QA_KILL_ZOOM
 	feel.apply_camera()
 	camera.position = QA_KILL_AT
+
+
+## v3: a Flak blast catches two ICBMs low over the left cities: shards plus the CLOSE CALL banners.
+func _qa_close_call() -> void:
+	var s := _qa_still_sky()
+	_qa_place(s, Catalog.icbm(), QA_CLOSE_AT + Vector2(-16.0, -6.0), SimEnemy.TargetKind.CITY, 1, 0.0)
+	_qa_place(s, Catalog.icbm(), QA_CLOSE_AT + Vector2(18.0, 8.0), SimEnemy.TargetKind.CITY, 1, 0.0)
+	var x := _qa_blast(s, 0, QA_CLOSE_AT)
+	run.advance_ticks(roundi(x.grow / BattleSim.DT))
+	debris.advance(QA_CLOSE_AFTER)
+	fx.advance(QA_CLOSE_AFTER)
+	shockwave.advance(ShockwavePost.LIFE * 0.2)
+	_qa_freeze_post()
+	feel.base_zoom = QA_CLOSE_ZOOM
+	feel.apply_camera()
+	camera.position = QA_CLOSE_AT + Vector2(0.0, -60.0)
 
 
 ## V2.3: a Flak shell has just popped (anamorphic flare across it) as two more leave their silos

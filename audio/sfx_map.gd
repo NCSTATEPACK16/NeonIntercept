@@ -9,6 +9,8 @@ const RADAR_SLOW := 2.4
 const RADAR_FAST := 0.6
 const RADAR_HORIZON := 6.0
 const TENSION_RATE := 0.6
+## v3 close call (D042) reuses the top combo arpeggio step (k = 8 → take 6).
+const CLOSE_CALL_TAKE := 6
 
 ## The SFX for one event: [id, variant] pairs (variant -1 = random take).
 static func sounds_for(e: SimEvent, s: BattleSim) -> Array[Array]:
@@ -43,6 +45,8 @@ static func sounds_for(e: SimEvent, s: BattleSim) -> Array[Array]:
 		SimEvent.Type.ENEMY_DESTROYED:
 			if e.value >= 2:
 				out.append([&"combo_k", clampi(e.value, 2, 8) - 2])
+		SimEvent.Type.CLOSE_CALL:
+			out.append([&"combo_k", CLOSE_CALL_TAKE])
 		SimEvent.Type.LANCER_CHARGE_START:
 			out.append([&"lancer_charge", -1])
 		SimEvent.Type.LANCER_BEAM:

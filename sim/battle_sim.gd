@@ -889,7 +889,8 @@ func _note_hit(x: SimExplosion) -> void:
 
 
 ## Scores a kill (DESIGN §8): base × wave multiplier × battery multiplier (Twin-Rail ×1.5) × k,
-## where k is this kill's place in its explosion family (capped at ×8). Emits ENEMY_DESTROYED.
+## where k is this kill's place in its explosion family (capped at ×8). Emits ENEMY_DESTROYED,
+## then CLOSE_CALL (+50 × m, no combo) when a non-boss dies low over the cities (D042).
 func _award_kill(enemy: SimEnemy, base_points: int, x: SimExplosion) -> int:
 	var points := _score_points(base_points, x)
 	var k := mini(int(_family_kills[x.family_id]), Catalog.COMBO_CAP)
@@ -904,6 +905,15 @@ func _award_kill(enemy: SimEnemy, base_points: int, x: SimExplosion) -> int:
 	kill.battery = x.owner_battery
 	kill.points = points
 	kill.value = k
+	if not enemy.is_boss and enemy.pos.y >= Catalog.CLOSE_CALL_Y:
+		var bonus := roundi(float(Catalog.CLOSE_CALL_POINTS) * Catalog.wave_multiplier(wave))
+		score += bonus
+		stats.close_calls += 1
+		var close := _emit(SimEvent.Type.CLOSE_CALL, enemy.pos)
+		close.enemy_id = enemy.id
+		close.battery = x.owner_battery
+		close.family_id = x.family_id
+		close.points = bonus
 	_on_kill(enemy, x)
 	return points
 

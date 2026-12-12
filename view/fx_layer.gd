@@ -24,6 +24,12 @@ const COMBO_LIFE := 1.1
 const COMBO_BASE_SIZE := 26
 const COMBO_SIZE_PER_K := 6
 const COMBO_OFFSET := Vector2(0.0, -34.0)
+## v3 close call (D042): a warning-coloured banner above the kill (above the combo label), kept clear
+## of the screen edges. Close calls from one blast share one banner that totals them.
+const CLOSE_CALL_LIFE := 1.2
+const CLOSE_CALL_SIZE := 24
+const CLOSE_CALL_OFFSET := Vector2(0.0, -96.0)
+const CLOSE_CALL_MARGIN_X := 170.0
 const LAUNCH_FLASH_LIFE := 0.5
 const DEFLECT_LIFE := 0.25
 const BOSS_BREAK_LIFE := 0.7
@@ -59,6 +65,10 @@ class Pulse:
 	var text: String = ""
 	## Combo labels: the explosion family they belong to (a newer label replaces an older one).
 	var family: int = -1
+	## Close-call banners: the family they total (one banner per blast, D042), and the running sums.
+	var close_family: int = -1
+	var close_count: int = 0
+	var close_points: int = 0
 	## BEAM: the other end.
 	var from: Vector2 = Vector2.ZERO
 
@@ -96,6 +106,8 @@ func on_events(events: Array[SimEvent]) -> void:
 					_add_text(e.pos + COMBO_OFFSET, combo_label(e.value), COMBO_LIFE, Palette.RARITY_RARE,
 						COMBO_BASE_SIZE + COMBO_SIZE_PER_K * e.value)
 					_pulses[_pulses.size() - 1].family = e.family_id
+			SimEvent.Type.CLOSE_CALL:
+				_close_call(e)
 			SimEvent.Type.FIRED:
 				if s != null and e.battery >= 0:
 					_add(s.batteries[e.battery].launch_point(), PulseKind.MUZZLE, MUZZLE_LIFE,
@@ -192,6 +204,44 @@ func combo_labels() -> PackedStringArray:
 		if p.kind == PulseKind.TEXT and p.family >= 0:
 			out.append(p.text)
 	return out
+
+
+## "CLOSE CALL +60", or "CLOSE CALL ×2 +120" for several from one blast.
+static func close_call_label(points: int, count: int = 1) -> String:
+	if count > 1:
+		return "CLOSE CALL ×%d +%d" % [count, points]
+	return "CLOSE CALL +%d" % points
+
+
+func _close_call(e: SimEvent) -> void:
+	for p: Pulse in _pulses:
+		if p.kind == PulseKind.TEXT and p.close_family >= 0 and p.close_family == e.family_id:
+			p.close_count += 1
+			p.close_points += e.points
+			p.text = close_call_label(p.close_points, p.close_count)
+			p.age = 0.0
+			return
+	_add_text(close_call_anchor(e.pos), close_call_label(e.points), CLOSE_CALL_LIFE, Palette.HUD_WARN, CLOSE_CALL_SIZE)
+	var banner := _pulses[_pulses.size() - 1]
+	banner.close_family = e.family_id
+	banner.close_count = 1
+	banner.close_points = e.points
+
+
+## Close-call banners currently on screen (tests).
+func close_call_labels() -> PackedStringArray:
+	var out := PackedStringArray()
+	for p: Pulse in _pulses:
+		if p.kind == PulseKind.TEXT and p.close_family >= 0:
+			out.append(p.text)
+	return out
+
+
+## Where the close-call banner sits: above the kill, with x kept inside the playfield margins.
+static func close_call_anchor(kill_at: Vector2) -> Vector2:
+	var at := kill_at + CLOSE_CALL_OFFSET
+	at.x = clampf(at.x, CLOSE_CALL_MARGIN_X, Catalog.FIELD_SIZE.x - CLOSE_CALL_MARGIN_X)
+	return at
 
 
 func _add_text(at: Vector2, text: String, life: float, color: Color, size: int) -> void:

@@ -13,6 +13,8 @@ var best_combo: int = 0
 var waves_cleared: int = 0
 var perfect_waves: int = 0
 var tally_points: int = 0
+## v3: kills made low over the cities (Catalog.CLOSE_CALL_Y).
+var close_calls: int = 0
 
 
 func accuracy() -> float:
@@ -20,4 +22,4 @@ func accuracy() -> float:
 
 
 func hash_parts() -> Array:
-	return [shots, hits, kills, intercepts_by_battery, best_combo, waves_cleared, perfect_waves, tally_points]
+	return [shots, hits, kills, intercepts_by_battery, best_combo, waves_cleared, perfect_waves, tally_points, close_calls]

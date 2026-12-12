@@ -59,6 +59,9 @@ enum Type {
 	FUZED,
 	## EMP Hardening: a drone reached a battery but could not disable it.
 	EMP_BLOCKED,
+	## v3: a kill low over the cities (y ≥ Catalog.CLOSE_CALL_Y): points = the bonus, enemy_id = the kill,
+	## family_id = the blast family (the view totals one banner per family).
+	CLOSE_CALL,
 }
 
 var type: Type = Type.FIRED

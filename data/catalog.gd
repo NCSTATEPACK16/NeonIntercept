@@ -134,6 +134,10 @@ const COMBO_CAP := 8
 const TALLY_CITY_POINTS := 100
 const TALLY_AMMO_POINTS := 5
 const TALLY_PERFECT_POINTS := 500
+## v3 close call (D042): a non-boss kill at y ≥ CLOSE_CALL_Y (the last ~115 px above the city
+## bases) scores CLOSE_CALL_POINTS × m on top of the kill, with no combo multiplier.
+const CLOSE_CALL_Y := 860.0
+const CLOSE_CALL_POINTS := 50
 
 # ---------------------------------------------------------------- enemy specifics (DESIGN §3/§6)
 const MIRV_SPLIT_Y := 486.0
