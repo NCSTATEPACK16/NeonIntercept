@@ -8,6 +8,7 @@ extends SceneTree
 const MAIN_SCRIPT := "res://game/main.gd"
 const RUN_SCRIPT := "res://game/run_controller.gd"
 const HUD_SCRIPT := "res://ui/hud.gd"
+const CINEMA_SCRIPT := "res://ui/cinema_overlay.gd"
 ## World render layers, back to front (DESIGN §11).
 ## AfterglowFade sits just below Fx and only draws into the afterglow buffer (S4.1).
 ## FxEcho is a mirror of Fx drawn only into the afterglow buffer.
@@ -116,6 +117,13 @@ func _build_main() -> void:
 	hud_layer.name = "HUD"
 	hud_layer.layer = 10
 	root.add_child(hud_layer)
+	# V2.4 wave cinematics sit just behind the HUD text.
+	var cinema := Control.new()
+	cinema.name = "Cinema"
+	cinema.set_script(load(CINEMA_SCRIPT))
+	cinema.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cinema.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_add_unique(hud_layer, cinema)
 	var hud := Control.new()
 	hud.name = "Hud"
 	hud.set_script(load(HUD_SCRIPT))

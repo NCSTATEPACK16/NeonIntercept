@@ -34,6 +34,10 @@ const QA_FINALE_AT := Vector2(820.0, 300.0)
 const QA_FINALE_INTO := 0.55
 const QA_CITY_HIT := 3
 const QA_CITY_HIT_INTO := 0.3
+## V2.4 cinematic captures: the plain wave, and seconds into the intro / the wave clear.
+const QA_CARD_WAVE := 4
+const QA_CARD_INTO := 1.3
+const QA_SECURED_INTO := 0.3
 ## V2.3 launch_closeup: aim points, ticks after the second volley, camera.
 const QA_LAUNCH_FIRST := Vector2(420.0, 640.0)
 const QA_LAUNCH_SECOND := Vector2(700.0, 520.0)
@@ -59,6 +63,7 @@ const QA_TITLE_WARM_TICKS := 600
 @onready var mode_panel: ModePanel = %ModePanel
 @onready var title_logo: TitleLogo = %TitleLogo
 @onready var title_screen: TitleScreen = %TitleScreen
+@onready var cinema: CinemaOverlay = %Cinema
 @onready var afterglow: Afterglow = %Afterglow
 @onready var fx_echo: FxLayer = %FxEcho
 @onready var plasma: PlasmaLayer = %Plasma
@@ -98,6 +103,7 @@ func _ready() -> void:
 	strip.bind(run)
 	mode_panel.bind(run)
 	title_screen.bind(run, title_logo)
+	cinema.bind(run)
 	fx_echo.mirror(fx)
 	apply_settings(SaveStore.game.settings())
 	SaveStore.setting_changed.connect(_on_setting_changed)
@@ -244,6 +250,7 @@ func apply_layout(logical: Vector2, safe: Rect2) -> void:
 	strip.position = Vector2(safe.get_center().x, safe.position.y + Hud.STRIP_TOP)
 	mode_panel.apply_layout(safe)
 	title_screen.apply_layout(safe)
+	cinema.apply_layout(safe)
 	title_logo.apply_layout(safe)
 
 
@@ -358,7 +365,7 @@ func _tap(screen_position: Vector2) -> void:
 func qa_scenarios() -> PackedStringArray:
 	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft", "modes",
 		"title_logo", "hud_closeup", "wave3_mid", "afterglow_on", "afterglow_off", "blast_closeup", "plasma_cloud",
-		"shockwave_multi", "crt_on", "crt_off", "finale_slowmo", "city_hit", "title", "kill_closeup", "launch_closeup"])
+		"shockwave_multi", "crt_on", "crt_off", "finale_slowmo", "city_hit", "title", "kill_closeup", "launch_closeup", "wave_card", "boss_card", "wave_secured"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
@@ -377,6 +384,12 @@ func qa_prepare(scenario: String) -> void:
 		return
 	if scenario == "launch_closeup":
 		_qa_launch_closeup()
+		return
+	if scenario == "wave_card" or scenario == "boss_card":
+		_qa_wave_card(QA_CARD_WAVE if scenario == "wave_card" else Catalog.LANCER_SLOT)
+		return
+	if scenario == "wave_secured":
+		_qa_wave_secured()
 		return
 	if scenario == "hud_closeup":
 		_qa_hud_closeup()
@@ -752,6 +765,29 @@ func _qa_launch_closeup() -> void:
 	feel.base_zoom = QA_LAUNCH_ZOOM
 	feel.apply_camera()
 	camera.position = QA_LAUNCH_AT
+
+
+## V2.4: a wave intro most of the way through: letterbox bars, the typed title and its briefing
+## (or the boss WARNING card on hazard bars).
+func _qa_wave_card(wave: int) -> void:
+	run.auto_step = false
+	run.start_run(QA_SEED, [] as Array[SimSpawn], wave)
+	run.advance_ticks(roundi(QA_CARD_INTO / BattleSim.DT))
+	fx.clear()
+
+
+## V2.4: a wave just cleared: bars back, the sweep crossing the banner, SECTOR SECURED.
+func _qa_wave_secured() -> void:
+	run.auto_step = false
+	run.start_run(QA_SEED, [SimSpawn.new(0, Catalog.icbm(), 700.0, SimEnemy.TargetKind.CITY, 2)])
+	run.advance_ticks(1)
+	run.sim.enemies.clear()
+	var guard := 0
+	while run.state != RunController.State.WAVE_CLEAR and guard < 600:
+		run.advance_ticks(1)
+		guard += 1
+	run.advance_ticks(roundi(QA_SECURED_INTO / BattleSim.DT))
+	fx.clear()
 
 
 ## Seven rings at once at staggered ages: Flak, Rail and Plasma blasts, an enemy ground impact

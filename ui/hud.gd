@@ -103,13 +103,11 @@ func _process(delta: float) -> void:
 	else:
 		match run.state:
 			RunController.State.WAVE_INTRO:
+				# V2.4: CinemaOverlay draws the wave card (title + briefing); the label keeps the
+				# text for tests and layout but isn't drawn.
 				banner = "WAVE %d" % run.wave_number
-				var boss := Catalog.boss_for_wave(run.wave_number)
-				if boss != null:
-					hint = "WARNING  ·  %s" % boss.display_name
+				if Catalog.boss_for_wave(run.wave_number) != null:
 					tint = Palette.HUD_WARN
-				else:
-					hint = "DEFEND THE CITIES"
 			RunController.State.WAVE_CLEAR, RunController.State.TALLY:
 				# The count-up lines are drawn by TallyPanel.
 				banner = "PERFECT" if s.last_tally != null and s.last_tally.perfect else "WAVE CLEAR"
@@ -170,7 +168,7 @@ func _draw() -> void:
 	var wave_rect := Rect2(wave_label.position, wave_label.size)
 	VectorFont.draw_right(self, wave_label.text, Vector2(wave_rect.end.x, wave_rect.get_center().y - WAVE_HEIGHT * 0.5),
 		WAVE_HEIGHT, Palette.HUD_TEXT)
-	if not banner_label.text.is_empty():
+	if not banner_label.text.is_empty() and run.state != RunController.State.WAVE_INTRO:
 		var banner_rect := Rect2(banner_label.position, banner_label.size)
 		VectorFont.draw_centered(self, banner_label.text, banner_rect.get_center(), BANNER_HEIGHT, banner_color)
 	if show_fps:
