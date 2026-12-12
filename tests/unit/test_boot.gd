@@ -31,6 +31,13 @@ func test_input_routing_one_shot_per_press() -> void:
 	if not expect_true(main != null, "Main.tscn instantiates as Main"):
 		return
 	await wait_frames(2)
+	# V2.1: boot opens the title over the attract battle; a tap there never fires.
+	expect_eq(main.run.state, RunController.State.TITLE, "boot shows the title")
+	expect_eq(WebHooks.last_state, "TITLE", "WebHooks TITLE")
+	_press_mouse(Vector2(300.0, 300.0))
+	await wait_frames(2)
+	expect_eq(main.shots_fired(), 0, "a click on the title fires nothing")
+	expect_true(main.start_mode(RunModes.Mode.RUN), "DEPLOY starts a run")
 	_press_mouse(Vector2(300.0, 300.0))
 	await wait_frames(2)
 	expect_eq(main.shots_fired(), 1, "one real mouse click -> one shot")

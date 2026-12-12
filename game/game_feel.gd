@@ -20,6 +20,13 @@ var hitstop_left: float = 0.0
 var finale_left: float = 0.0
 var finales_played: int = 0
 var finale_at: Vector2 = Vector2.ZERO
+## V2.4 last-kill cam.
+var killcam_left: float = 0.0
+var killcam_at: Vector2 = Vector2.ZERO
+var killcams_played: int = 0
+var _last_kill_at: Vector2 = Vector2.ZERO
+var _last_kill_clock: float = -INF
+var _last_city_at: Vector2 = Vector2.ZERO
 var shake_offset: Vector2 = Vector2.ZERO
 var shake_rotation: float = 0.0
 var zoom: float = 1.0
@@ -46,15 +53,21 @@ func reset() -> void:
 	hitstop_left = 0.0
 	finale_left = 0.0
 	finales_played = 0
+	killcam_left = 0.0
+	_last_kill_clock = -INF
 	_bias_left = 0.0
 	chroma_pulse = 0.0
 	_apply_time_scale()
 
 
 func on_events(events: Array[SimEvent]) -> void:
+	# The title's attract battle (V2.1) never shakes, stops or slows the camera.
+	if run != null and run.attract:
+		return
 	for e: SimEvent in events:
 		match e.type:
 			SimEvent.Type.CITY_DESTROYED:
+				_last_city_at = e.pos
 				add_trauma(Catalog.TRAUMA_CITY_HIT, e.pos)
 				hit_stop(Catalog.HITSTOP_CITY_HIT)
 			SimEvent.Type.BATTERY_OFFLINE:
@@ -62,6 +75,8 @@ func on_events(events: Array[SimEvent]) -> void:
 			SimEvent.Type.BATTERY_EMP:
 				add_trauma(Catalog.TRAUMA_EMP, e.pos)
 			SimEvent.Type.ENEMY_DESTROYED:
+				_last_kill_at = e.pos
+				_last_kill_clock = _clock
 				if e.kind == EnemyDef.Kind.BUNKER:
 					add_trauma(Catalog.TRAUMA_BUNKER_KILL, e.pos)
 					hit_stop(Catalog.HITSTOP_BUNKER_KILL)
@@ -78,6 +93,12 @@ func on_events(events: Array[SimEvent]) -> void:
 					hit_stop(Catalog.HITSTOP_MINIBOSS_KILL)
 			SimEvent.Type.FINALE:
 				start_finale(e.pos)
+			SimEvent.Type.WAVE_CLEAR:
+				if _clock - _last_kill_clock <= Catalog.KILLCAM_WINDOW:
+					start_killcam(_last_kill_at)
+			SimEvent.Type.GAME_OVER:
+				# V2.5: the last city falls in slow motion.
+				start_killcam(_last_city_at)
 
 
 ## Adds trauma (capped at 1). For SHAKE_BIAS_SECONDS the shake leans from the view centre
@@ -107,6 +128,20 @@ func start_finale(at: Vector2) -> void:
 	_apply_time_scale()
 
 
+## The last-kill cam: a short slow-mo push-in on a wave's final kill (never during the finale).
+func start_killcam(at: Vector2) -> void:
+	if in_finale():
+		return
+	killcams_played += 1
+	killcam_at = at
+	killcam_left = Catalog.KILLCAM_SECONDS
+	_apply_time_scale()
+
+
+func in_killcam() -> bool:
+	return killcam_left > 0.0
+
+
 func in_hit_stop() -> bool:
 	return hitstop_left > 0.0
 
@@ -121,6 +156,8 @@ func vfx_scale() -> float:
 		return Catalog.HITSTOP_VFX_SCALE
 	if in_finale():
 		return Catalog.FINALE_TIME_SCALE
+	if in_killcam():
+		return Catalog.KILLCAM_TIME_SCALE
 	return 1.0
 
 
@@ -130,6 +167,8 @@ func wanted_time_scale() -> float:
 		return 0.0
 	if in_finale():
 		return Catalog.FINALE_TIME_SCALE
+	if in_killcam():
+		return Catalog.KILLCAM_TIME_SCALE
 	return 1.0
 
 
@@ -152,6 +191,7 @@ func step(dt: float) -> void:
 	_bias_left = maxf(_bias_left - dt, 0.0)
 	hitstop_left = maxf(hitstop_left - dt, 0.0)
 	finale_left = maxf(finale_left - dt, 0.0)
+	killcam_left = maxf(killcam_left - dt, 0.0)
 	_apply_time_scale()
 	var t2 := trauma * trauma
 	var amp := Catalog.SHAKE_OFFSET * t2 * motion_scale()
@@ -167,6 +207,9 @@ func step(dt: float) -> void:
 	zoom = 1.0
 	if in_finale() and not reduce_motion:
 		zoom = 1.0 + (Catalog.FINALE_ZOOM - 1.0) * finale_zoom_curve(u)
+	elif in_killcam() and not reduce_motion:
+		var kc := 1.0 - killcam_left / Catalog.KILLCAM_SECONDS
+		zoom = 1.0 + (Catalog.KILLCAM_ZOOM - 1.0) * finale_zoom_curve(kc)
 
 
 ## 0 → 1 → 0 over the finale: ease in over the first half, hold, ease back over the last fifth.
@@ -188,7 +231,8 @@ func apply_camera() -> void:
 	# Zoom toward the kill: keep `finale_at` where it was on screen while zooming in.
 	zoom_offset = Vector2.ZERO
 	if zoom > 1.0:
-		zoom_offset = (finale_at - camera.position) * (1.0 - 1.0 / zoom)
+		var focus := finale_at if in_finale() else killcam_at
+		zoom_offset = (focus - camera.position) * (1.0 - 1.0 / zoom)
 	camera.offset = shake_offset + zoom_offset
 	camera.rotation = shake_rotation
 

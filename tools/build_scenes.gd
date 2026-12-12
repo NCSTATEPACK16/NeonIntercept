@@ -8,17 +8,20 @@ extends SceneTree
 const MAIN_SCRIPT := "res://game/main.gd"
 const RUN_SCRIPT := "res://game/run_controller.gd"
 const HUD_SCRIPT := "res://ui/hud.gd"
+const CINEMA_SCRIPT := "res://ui/cinema_overlay.gd"
 ## World render layers, back to front (DESIGN §11).
 ## AfterglowFade sits just below Fx and only draws into the afterglow buffer (S4.1).
 ## FxEcho is a mirror of Fx drawn only into the afterglow buffer.
 ## Plasma draws the Plasma Nova fireballs (shader) under Fx's crisp rims (S4.2).
+## Debris: kill shards, core flashes, shock and smoke rings (V2.2).
 ## Sparks: pooled CPUParticles2D bursts over the FX (S4.3).
 const LAYERS: Array[String] = ["Backdrop", "Terrain", "Structures", "Entities", "Plasma", "AfterglowFade", "FxEcho",
-	"Fx", "Sparks", "Reticle"]
+	"Fx", "Debris", "Sparks", "Reticle"]
 const LAYER_SCRIPTS: Array[String] = [
 	"res://view/backdrop_layer.gd", "res://view/terrain_layer.gd", "res://view/structures_layer.gd",
 	"res://view/entity_layer.gd", "res://view/plasma_layer.gd", "res://view/afterglow_fade.gd",
-	"res://view/fx_layer.gd", "res://view/fx_layer.gd", "res://view/spark_pool.gd", "res://view/reticle_layer.gd",
+	"res://view/fx_layer.gd", "res://view/fx_layer.gd", "res://view/debris_layer.gd", "res://view/spark_pool.gd",
+	"res://view/reticle_layer.gd",
 ]
 const AFTERGLOW_SCRIPT := "res://view/afterglow.gd"
 ## Post layer, back to front (DESIGN §11): afterglow → shockwave → back-buffer copy → CRT.
@@ -41,6 +44,7 @@ const SCREENS: Array[Array] = [
 	["TallyPanel", "res://ui/tally_panel.gd"],
 	["DraftScreen", "res://ui/draft_screen.gd"],
 	["ModePanel", "res://ui/mode_panel.gd"],
+	["TitleScreen", "res://ui/title_screen.gd"],
 	["TitleLogo", "res://ui/title_logo.gd"],
 ]
 
@@ -113,6 +117,13 @@ func _build_main() -> void:
 	hud_layer.name = "HUD"
 	hud_layer.layer = 10
 	root.add_child(hud_layer)
+	# V2.4 wave cinematics sit just behind the HUD text.
+	var cinema := Control.new()
+	cinema.name = "Cinema"
+	cinema.set_script(load(CINEMA_SCRIPT))
+	cinema.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cinema.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_add_unique(hud_layer, cinema)
 	var hud := Control.new()
 	hud.name = "Hud"
 	hud.set_script(load(HUD_SCRIPT))

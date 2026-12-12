@@ -9,6 +9,15 @@ const ICBM_HALF := 5.0
 const SMOKE_WIDTH := 3.0
 const TRAIL_SAMPLES := 14
 const TARGET_MARK := 6.0
+## V2.3 lock-on bracket round each interceptor's aim point: four corners that close in from
+## LOCK_OPEN × LOCK_SIZE to LOCK_SIZE and turn LOCK_TWIST rad to square as the shot flies, then
+## blink over the last LOCK_BLINK share of the flight.
+const LOCK_SIZE := 15.0
+const LOCK_OPEN := 2.4
+const LOCK_ARM := 7.0
+const LOCK_TWIST := PI / 4.0
+const LOCK_BLINK := 0.18
+const LOCK_BLINK_HZ := 14.0
 const MIRV_CLUSTER := 11.0
 const MIRV_SPIN := 1.6
 const CHILD_SCALE := 0.85
@@ -190,6 +199,21 @@ func _draw_frost(e: SimEnemy) -> void:
 	for k: int in 6:
 		var dir := Vector2.from_angle(TAU * float(k) / 6.0)
 		_details.add_line(e.pos + dir * r, e.pos + dir * (r + FROST_SPOKE), Color(Palette.CRYO, 0.7 * fade), 1.2)
+
+
+## The four corners of the lock-on bracket at `target` for a shot `progress` (0..1) of the way.
+static func lock_bracket(target: Vector2, progress: float) -> Array[PackedVector2Array]:
+	var k := 1.0 - pow(1.0 - clampf(progress, 0.0, 1.0), 2.0)
+	var half := LOCK_SIZE * lerpf(LOCK_OPEN, 1.0, k)
+	var twist := LOCK_TWIST * (1.0 - k)
+	var out: Array[PackedVector2Array] = []
+	for n: int in 4:
+		var a := twist + TAU * float(n) / 4.0
+		var corner := target + Vector2(half, half).rotated(a)
+		var in_x := Vector2(-LOCK_ARM, 0.0).rotated(a)
+		var in_y := Vector2(0.0, -LOCK_ARM).rotated(a)
+		out.append(PackedVector2Array([corner + in_x, corner, corner + in_y]))
+	return out
 
 
 ## The last INTERCEPTOR_TRAIL_SECONDS of an interceptor's path, tail first.
@@ -518,3 +542,9 @@ func _draw_interceptor(s: BattleSim, it: SimInterceptor) -> void:
 	var mark := Color(color, 0.7)
 	_details.add_line(t + Vector2(-TARGET_MARK, -TARGET_MARK), t + Vector2(TARGET_MARK, TARGET_MARK), mark, 1.5)
 	_details.add_line(t + Vector2(-TARGET_MARK, TARGET_MARK), t + Vector2(TARGET_MARK, -TARGET_MARK), mark, 1.5)
+	var progress := clampf(float(it.elapsed_ticks) / float(maxi(it.flight_ticks, 1)), 0.0, 1.0)
+	var lock_alpha := 0.9
+	if progress > 1.0 - LOCK_BLINK and sin(anim_time * TAU * LOCK_BLINK_HZ) < 0.0:
+		lock_alpha = 0.35
+	for corner: PackedVector2Array in lock_bracket(t, progress):
+		_details.add_polyline(corner, Color(color, lock_alpha), 1.5)

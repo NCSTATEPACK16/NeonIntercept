@@ -54,6 +54,11 @@ const SALVO_SPREAD_SECONDS := 0.35
 const WAVE_CLEAR_SECONDS := 1.0
 const TALLY_SECONDS := 2.0
 const RETRY_DELAY_SECONDS := 1.0
+## V2.1 attract mode (title screen): the directed waves the demo cycles through, the bot that plays
+## them, and the pause after a demo wave clears or falls before the next one starts.
+const ATTRACT_WAVES: Array[int] = [4, 7, 5, 11, 9, 13]
+const ATTRACT_SKILL := &"ace"
+const ATTRACT_RESTART_SECONDS := 2.0
 ## Boss waves spend this share of B(w) on escorts (DESIGN §7).
 const BOSS_ESCORT_SHARE := 0.6
 ## Minimum share of the escort budget spent on Standard ICBMs: waves 2–4 (DESIGN §7) / later waves.
@@ -95,6 +100,12 @@ const HITSTOP_COMBO_MIN := 4
 const HITSTOP_VFX_SCALE := 0.2
 ## Slow-mo finale: sim scale for a real-time duration; camera zoom toward the kill.
 const FINALE_TIME_SCALE := 0.2
+## V2.4 last-kill cam: when a wave clears within KILLCAM_WINDOW s of its last kill, the sim runs at
+## KILLCAM_TIME_SCALE for KILLCAM_SECONDS while the camera pushes in KILLCAM_ZOOM toward the kill.
+const KILLCAM_WINDOW := 0.6
+const KILLCAM_TIME_SCALE := 0.3
+const KILLCAM_SECONDS := 0.55
+const KILLCAM_ZOOM := 1.12
 const FINALE_SECONDS := 1.2
 const FINALE_ZOOM := 1.35
 ## Reduce Motion: shake multiplier (and no camera zoom).

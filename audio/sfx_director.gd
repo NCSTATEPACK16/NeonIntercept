@@ -37,6 +37,9 @@ func play(id: StringName, variant: int = -1) -> void:
 
 func on_events(events: Array[SimEvent]) -> void:
 	var s := run.sim if run != null else null
+	# The title's attract battle (V2.1) plays silently under the music.
+	if run != null and run.attract:
+		return
 	for e: SimEvent in events:
 		for pair: Array in SfxMap.sounds_for(e, s):
 			play(pair[0] as StringName, int(pair[1]))
@@ -55,7 +58,7 @@ func _on_state(state: RunController.State) -> void:
 
 
 func _process(delta: float) -> void:
-	if run == null or run.sim == null or run.paused:
+	if run == null or run.sim == null or run.paused or run.attract:
 		if _burn.playing:
 			_burn.stop()
 		return
