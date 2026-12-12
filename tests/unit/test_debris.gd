@@ -97,3 +97,41 @@ func test_frozen_time_freezes_debris_and_rubble_falls() -> void:
 		if s.vel.y > 0.0:
 			fallen += 1
 	expect_eq(fallen, layer.shards.size(), "after 1 s all rubble is falling back")
+
+
+func test_launch_muzzle_and_smoke() -> void:
+	var layer := _layer()
+	await wait_frames(1)
+	layer.age_scale = 0.0
+	var saved := FxSettings.reduce_flashes
+	FxSettings.reduce_flashes = false
+	layer.launch(Vector2(150.0, 980.0), Palette.FLAK)
+	expect_eq(layer.flares.size(), 1, "one muzzle star")
+	expect_eq(layer.flares[0].kind, DebrisLayer.FlareKind.MUZZLE, "it is a muzzle star")
+	expect_eq(layer.rings.size(), DebrisLayer.LAUNCH_PUFFS, "launch smoke puffs")
+	for r: DebrisLayer.Ring in layer.rings:
+		expect_lt(r.drift.y, 0.0, "smoke drifts up")
+	layer.flare(Vector2(400.0, 500.0), 150.0, Palette.FLAK)
+	expect_eq(layer.flares.size(), 2, "a blast adds an anamorphic flare")
+	layer.clear()
+	FxSettings.reduce_flashes = true
+	layer.launch(Vector2(150.0, 980.0), Palette.FLAK)
+	layer.flare(Vector2(400.0, 500.0), 150.0, Palette.FLAK)
+	expect_eq(layer.flares.size(), 0, "no flares under Reduce Flashes")
+	expect_eq(layer.rings.size(), DebrisLayer.LAUNCH_PUFFS, "smoke still puffs")
+	FxSettings.reduce_flashes = saved
+	layer.advance(2.0)
+	expect_eq(layer.active(), 0, "launch effects die out")
+
+
+func test_lock_bracket_closes_in() -> void:
+	var t := Vector2(300.0, 300.0)
+	var open := EntityLayer.lock_bracket(t, 0.0)
+	var shut := EntityLayer.lock_bracket(t, 1.0)
+	expect_eq(open.size(), 4, "four corners")
+	expect_near(shut[0][1].distance_to(t), EntityLayer.LOCK_SIZE * sqrt(2.0), 0.01, "locked corners at LOCK_SIZE")
+	expect_near(open[0][1].distance_to(t), EntityLayer.LOCK_SIZE * EntityLayer.LOCK_OPEN * sqrt(2.0), 0.01,
+		"open corners at LOCK_OPEN × LOCK_SIZE")
+	expect_lt(EntityLayer.lock_bracket(t, 0.5)[0][1].distance_to(t), open[0][1].distance_to(t), "closing in")
+	# Locked: the corners sit square on the diagonals.
+	expect_near(absf(shut[0][1].x - t.x), absf(shut[0][1].y - t.y), 0.01, "square when locked")

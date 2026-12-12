@@ -34,6 +34,13 @@ const QA_FINALE_AT := Vector2(820.0, 300.0)
 const QA_FINALE_INTO := 0.55
 const QA_CITY_HIT := 3
 const QA_CITY_HIT_INTO := 0.3
+## V2.3 launch_closeup: aim points, ticks after the second volley, camera.
+const QA_LAUNCH_FIRST := Vector2(420.0, 640.0)
+const QA_LAUNCH_SECOND := Vector2(700.0, 520.0)
+const QA_LAUNCH_THIRD := Vector2(560.0, 470.0)
+const QA_LAUNCH_TICKS := 3
+const QA_LAUNCH_AT := Vector2(480.0, 760.0)
+const QA_LAUNCH_ZOOM := 1.6
 ## V2.2 kill_closeup: where, how long after the kills, and the zoom.
 const QA_KILL_AT := Vector2(700.0, 420.0)
 const QA_KILL_SHATTER := 0.16
@@ -351,7 +358,7 @@ func _tap(screen_position: Vector2) -> void:
 func qa_scenarios() -> PackedStringArray:
 	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft", "modes",
 		"title_logo", "hud_closeup", "wave3_mid", "afterglow_on", "afterglow_off", "blast_closeup", "plasma_cloud",
-		"shockwave_multi", "crt_on", "crt_off", "finale_slowmo", "city_hit", "title", "kill_closeup"])
+		"shockwave_multi", "crt_on", "crt_off", "finale_slowmo", "city_hit", "title", "kill_closeup", "launch_closeup"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
@@ -367,6 +374,9 @@ func qa_prepare(scenario: String) -> void:
 		return
 	if scenario == "kill_closeup":
 		_qa_kill_closeup()
+		return
+	if scenario == "launch_closeup":
+		_qa_launch_closeup()
 		return
 	if scenario == "hud_closeup":
 		_qa_hud_closeup()
@@ -723,6 +733,25 @@ func _qa_kill_closeup() -> void:
 	feel.base_zoom = QA_KILL_ZOOM
 	feel.apply_camera()
 	camera.position = QA_KILL_AT
+
+
+## V2.3: a Flak shell has just popped (anamorphic flare across it) as two more leave their silos
+## (muzzle stars, launch smoke) with lock-on brackets wide open on their aim points. Camera ×1.6.
+func _qa_launch_closeup() -> void:
+	var s := _qa_still_sky()
+	s.fire(QA_LAUNCH_FIRST, 0)
+	var guard := 0
+	while s.explosions.is_empty() and guard < 600:
+		run.advance_ticks(1)
+		guard += 1
+	s.fire(QA_LAUNCH_SECOND, 0)
+	s.fire(QA_LAUNCH_THIRD, 1)
+	run.advance_ticks(QA_LAUNCH_TICKS)
+	shockwave.clear()
+	_qa_freeze_post()
+	feel.base_zoom = QA_LAUNCH_ZOOM
+	feel.apply_camera()
+	camera.position = QA_LAUNCH_AT
 
 
 ## Seven rings at once at staggered ages: Flak, Rail and Plasma blasts, an enemy ground impact

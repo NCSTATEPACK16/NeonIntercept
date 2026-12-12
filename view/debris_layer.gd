@@ -48,8 +48,33 @@ const SMOKE_RISE := 28.0
 const SMOKE_ALPHA := 0.22
 const SMOKE_COLOR := Color("8FA6D9")
 const RNG_SEED := 1983
+const MAX_FLARES := 48
+## V2.3 shooting. Muzzle flare: a 4-point star at the launch point (tall up, short sideways).
+const MUZZLE_LIFE := 0.11
+const MUZZLE_UP := 64.0
+const MUZZLE_SIDE := 26.0
+## Launch smoke: LAUNCH_PUFFS small smoke rings that drift up and out from the silo.
+const LAUNCH_PUFFS := 3
+const PUFF_LIFE := 0.9
+const PUFF_REACH := 16.0
+const PUFF_DRIFT := 46.0
+## Anamorphic flare: a horizontal lens streak across every friendly blast (Reduce Flashes: none).
+const FLARE_LIFE := 0.24
+const FLARE_WIDTH := 9.0
+const FLARE_CORE := 2.2
+const FLARE_LENGTHS: Dictionary = {WeaponDef.Kind.FLAK: 150.0, WeaponDef.Kind.PLASMA: 230.0, WeaponDef.Kind.RAIL: 120.0}
 
-enum RingKind { SHOCK, SMOKE }
+enum RingKind { SHOCK, SMOKE, PUFF }
+enum FlareKind { MUZZLE, ANAMORPHIC }
+
+
+class Flare:
+	var pos: Vector2
+	var kind: FlareKind
+	var age: float = 0.0
+	var life: float
+	var length: float
+	var color: Color
 
 
 class Shard:
@@ -66,6 +91,7 @@ class Shard:
 
 class Ring:
 	var pos: Vector2
+	var drift: Vector2 = Vector2.ZERO
 	var kind: RingKind
 	var age: float = 0.0
 	var life: float
@@ -85,6 +111,7 @@ var age_scale: float = 1.0
 var shards: Array[Shard] = []
 var rings: Array[Ring] = []
 var flashes: Array[Flash] = []
+var flares: Array[Flare] = []
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _neon: NeonBatch = NeonBatch.new()
 var _fills: FillBatch = FillBatch.new()
@@ -96,8 +123,17 @@ func _ready() -> void:
 
 
 func on_events(events: Array[SimEvent]) -> void:
+	var s := sim()
 	for e: SimEvent in events:
 		match e.type:
+			SimEvent.Type.FIRED:
+				if s != null and e.battery >= 0 and e.battery < s.batteries.size():
+					var b := s.batteries[e.battery]
+					launch(b.launch_point(), Palette.battery_color(b.def.kind))
+			SimEvent.Type.EXPLOSION:
+				if s != null and e.battery >= 0 and e.battery < s.batteries.size():
+					var kind := s.batteries[e.battery].def.kind
+					flare(e.pos, float(FLARE_LENGTHS.get(kind, 150.0)), Palette.battery_color(kind))
 			SimEvent.Type.ENEMY_DESTROYED:
 				shatter(e.pos, e.kind)
 			SimEvent.Type.BOSS_PLATE_BROKEN:
@@ -138,6 +174,37 @@ func burst(at: Vector2, outline: Array[PackedVector2Array], scale: float, speed:
 		_add_flash(at, 8.0 * FLASH_SCALE * size)
 	_add_ring(at, RingKind.SHOCK, SHOCK_LIFE, SHOCK_REACH * size, color)
 	_add_ring(at, RingKind.SMOKE, SMOKE_LIFE * (1.0 + 0.3 * (size - 1.0)), SMOKE_REACH * size, SMOKE_COLOR)
+
+
+## A shot leaves a silo at `at`: a muzzle star and puffs of launch smoke.
+func launch(at: Vector2, color: Color) -> void:
+	if not FxSettings.reduce_flashes:
+		_add_flare(at, FlareKind.MUZZLE, MUZZLE_LIFE, MUZZLE_UP, color)
+	for i: int in LAUNCH_PUFFS:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var drift := Vector2(side * rng.randf_range(0.3, 1.0), -rng.randf_range(0.6, 1.0)) * PUFF_DRIFT
+		_add_ring(at + Vector2(rng.randf_range(-6.0, 6.0), rng.randf_range(-4.0, 4.0)), RingKind.PUFF,
+			PUFF_LIFE * rng.randf_range(0.7, 1.0), PUFF_REACH * rng.randf_range(0.7, 1.2), SMOKE_COLOR)
+		rings[rings.size() - 1].drift = drift
+
+
+## A horizontal lens streak `length` px each side of a blast at `at` (none under Reduce Flashes).
+func flare(at: Vector2, length: float, color: Color) -> void:
+	if FxSettings.reduce_flashes:
+		return
+	_add_flare(at, FlareKind.ANAMORPHIC, FLARE_LIFE, length, color)
+
+
+func _add_flare(at: Vector2, kind: FlareKind, life: float, length: float, color: Color) -> void:
+	if flares.size() >= MAX_FLARES:
+		flares.remove_at(0)
+	var f := Flare.new()
+	f.pos = at
+	f.kind = kind
+	f.life = life
+	f.length = length
+	f.color = color
+	flares.append(f)
 
 
 ## A falling city: chunks of skyline thrown up that arc back down, and a big smoke ring.
@@ -241,10 +308,11 @@ static func shard_count_for(kind: EnemyDef.Kind) -> int:
 
 
 func active() -> int:
-	return shards.size() + rings.size() + flashes.size()
+	return shards.size() + rings.size() + flashes.size() + flares.size()
 
 
 func clear() -> void:
+	flares.clear()
 	shards.clear()
 	rings.clear()
 	flashes.clear()
@@ -278,6 +346,12 @@ func advance(delta: float) -> void:
 		if f.age < FLASH_LIFE:
 			live_flashes.append(f)
 	flashes = live_flashes
+	var live_flares: Array[Flare] = []
+	for f: Flare in flares:
+		f.age += delta
+		if f.age < f.life:
+			live_flares.append(f)
+	flares = live_flares
 
 
 func _process(delta: float) -> void:
@@ -300,6 +374,12 @@ func _draw() -> void:
 				var alpha := SMOKE_ALPHA * (1.0 - k) * minf(1.0, k * 8.0)
 				_neon.add_arc(at, maxf(2.0, r.reach * (0.35 + 0.65 * ease_k)), 0.0, TAU, Color(r.color, alpha), 0.9, 24)
 				_fills.add_circle(at, maxf(2.0, r.reach * (0.3 + 0.6 * ease_k)), Color(r.color, alpha * 0.25), 20)
+			RingKind.PUFF:
+				var ease_k := 1.0 - pow(1.0 - k, 2.0)
+				var at := r.pos + r.drift * ease_k
+				var alpha := 0.34 * (1.0 - k) * minf(1.0, k * 10.0)
+				_fills.add_circle(at, r.reach * (0.5 + 0.9 * ease_k), Color(r.color, alpha * 0.4), 16)
+				_neon.add_arc(at, r.reach * (0.5 + 0.9 * ease_k), 0.0, TAU, Color(r.color, alpha), 0.5, 16)
 	for s: Shard in shards:
 		var k := s.age / s.life
 		var heat := clampf(1.0 - s.age / SHARD_COOL, 0.0, 1.0)
@@ -307,5 +387,30 @@ func _draw() -> void:
 		c.a = 1.0 - k * k
 		var half := Vector2.from_angle(s.angle) * s.length * 0.5 * (1.0 - 0.4 * k)
 		_neon.add_line(s.pos - half, s.pos + half, c, SHARD_TUBE)
+	for f: Flare in flares:
+		_draw_flare(f)
 	_fills.flush(self)
 	_neon.flush(self)
+
+
+func _draw_flare(f: Flare) -> void:
+	var k := f.age / f.life
+	var fade := 1.0 - k
+	match f.kind:
+		FlareKind.ANAMORPHIC:
+			var half := f.length * (0.6 + 0.4 * (1.0 - pow(1.0 - k, 3.0)))
+			var pts := PackedVector2Array([f.pos - Vector2(half, 0.0), f.pos, f.pos + Vector2(half, 0.0)])
+			_fills.add_strip(pts, PackedColorArray([Color(f.color, 0.0), Color(f.color, 0.55 * fade),
+				Color(f.color, 0.0)]), FLARE_WIDTH * (1.0 - 0.5 * k))
+			_fills.add_strip(pts, PackedColorArray([Color(Palette.BLAST_CORE_A, 0.0), Color(Palette.BLAST_CORE_A, fade),
+				Color(Palette.BLAST_CORE_A, 0.0)]), FLARE_CORE)
+		FlareKind.MUZZLE:
+			var up := f.length * (1.0 - 0.3 * k)
+			var side := MUZZLE_SIDE * (1.0 - 0.3 * k)
+			var white := Color(Palette.BLAST_CORE_A, fade)
+			var tint := Color(f.color, 0.6 * fade)
+			_fills.add_strip(PackedVector2Array([f.pos + Vector2(0.0, 6.0), f.pos, f.pos + Vector2(0.0, -up)]),
+				PackedColorArray([Color(tint, 0.0), white, Color(tint, 0.0)]), 5.0 * fade + 1.0)
+			_fills.add_strip(PackedVector2Array([f.pos - Vector2(side, 0.0), f.pos, f.pos + Vector2(side, 0.0)]),
+				PackedColorArray([Color(tint, 0.0), white, Color(tint, 0.0)]), 3.0 * fade + 1.0)
+			_fills.add_circle(f.pos, 7.0 * fade + 1.0, Color(Palette.BLAST_CORE_A, 0.8 * fade), 12)

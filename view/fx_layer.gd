@@ -8,6 +8,8 @@ const SPARK_LIFE := 0.5
 const SPARKS := 10
 const SPARK_LEN := 26.0
 const MUZZLE_LIFE := 0.18
+## V2.3: the muzzle glow shrank (16 → 9 px) so DebrisLayer's muzzle star reads over it.
+const MUZZLE_SIZE := 9.0
 const CITY_FLASH_LIFE := 0.6
 const MAX_PULSES := 96
 const SPLIT_FLASH_LIFE := 0.45
@@ -97,7 +99,7 @@ func on_events(events: Array[SimEvent]) -> void:
 			SimEvent.Type.FIRED:
 				if s != null and e.battery >= 0:
 					_add(s.batteries[e.battery].launch_point(), PulseKind.MUZZLE, MUZZLE_LIFE,
-						Palette.battery_color(s.batteries[e.battery].def.kind), 16.0, 0.0)
+						Palette.battery_color(s.batteries[e.battery].def.kind), MUZZLE_SIZE, 0.0)
 			SimEvent.Type.DRY_FIRE:
 				if s != null:
 					for b: SimBattery in s.batteries:
