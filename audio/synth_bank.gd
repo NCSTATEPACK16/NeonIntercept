@@ -7,6 +7,10 @@ const SLICE_BUDGET_USEC := 4000
 ## Headroom on the predicted next-block cost, and how fast an expensive block is forgotten.
 const COST_MARGIN := 1.5
 const COST_DECAY := 0.99
+## A block's cost depends on its unit (job × phase × layer): 0.1–2.5 ms per 256 samples. Within a
+## unit the prediction is that unit's own cost; a new unit starts mid-slice only while at least
+## UNKNOWN_UNIT_SHARE of the budget is left, since its first block can't be predicted (D045).
+const UNKNOWN_UNIT_SHARE := 0.7
 const SYNTH_SEED := 1983
 ## Bump when any recipe changes (cache keys, if a cache is ever added).
 const SYNTH_VERSION := 1
@@ -22,6 +26,9 @@ var _queue: Array[SynthJob] = []
 var _total_jobs: int = 0
 var _done_jobs: int = 0
 var _block_cost_usec: float = 0.0
+## The unit the last block ran in: [job, unit()].
+var _last_job: SynthJob = null
+var _last_unit: int = -1
 
 
 ## Deterministic per-take seed.
@@ -81,14 +88,22 @@ func step(budget_usec: int = SLICE_BUDGET_USEC) -> bool:
 	var blocks := 0
 	while not _queue.is_empty():
 		var now := Time.get_ticks_usec()
-		# Always make progress: the first block of a slice runs even if the prediction is high.
-		if blocks > 0 and float(now - start) + _block_cost_usec * COST_MARGIN > float(budget_usec):
-			break
 		var job := _queue[0]
+		var same_unit := job == _last_job and job.unit() == _last_unit
+		# Always make progress: the first block of a slice runs even if the prediction is high.
+		if blocks > 0:
+			var used := float(now - start)
+			if same_unit and used + _block_cost_usec * COST_MARGIN > float(budget_usec):
+				break
+			if not same_unit and used > float(budget_usec) * (1.0 - UNKNOWN_UNIT_SHARE):
+				break
+		var unit := job.unit()
 		var done := job.step()
 		blocks += 1
 		var cost := float(Time.get_ticks_usec() - now)
-		_block_cost_usec = maxf(_block_cost_usec * COST_DECAY, cost)
+		_block_cost_usec = maxf(_block_cost_usec * COST_DECAY, cost) if same_unit else cost
+		_last_job = job
+		_last_unit = unit
 		if done:
 			_queue.pop_front()
 			_done_jobs += 1

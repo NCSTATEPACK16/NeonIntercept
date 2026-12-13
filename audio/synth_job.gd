@@ -13,6 +13,8 @@ extends RefCounted
 ## Chain keys: lp, hp, drive (soft-clip), reverb (wet mix 0..1), room (0..1).
 
 const RATE := 22050
+## unit(): phase × UNIT_STRIDE + layer.
+const UNIT_STRIDE := 1000
 const BLOCK := 256
 const TARGET_PEAK := 0.89
 ## Schroeder reverb: comb delays (samples at 22 050 Hz) and all-pass delays.
@@ -90,6 +92,12 @@ func progress() -> float:
 
 
 ## Processes one block. Returns true when the stream is ready.
+## Which stretch of work the next step() belongs to: changes with the phase and, in LAYERS, with
+## the layer. Blocks of one unit cost about the same; a new unit's cost is unknown (SynthBank).
+func unit() -> int:
+	return int(phase) * UNIT_STRIDE + (_layer if phase == Phase.LAYERS else 0)
+
+
 func step() -> bool:
 	match phase:
 		Phase.LAYERS:

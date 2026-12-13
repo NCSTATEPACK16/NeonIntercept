@@ -17,6 +17,11 @@ const DAILY_NONE := ""
 const DAILY_OFFICIAL := "official"
 const DAILY_PRACTICE := "practice"
 const SECONDS_PER_DAY := 86400
+## v3 initials top-10 (D044).
+const LEADERBOARD_SIZE := 10
+const INITIALS_LEN := 3
+const INITIALS_CHARS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+const DEFAULT_INITIALS := "AAA"
 
 var data: Dictionary = defaults()
 ## Where the last load came from: "file", "backup" or "defaults".
@@ -32,7 +37,9 @@ static func defaults() -> Dictionary:
 		"unlocks": {"endless": false},
 		"settings": {"crt": true, "afterglow": true, "shake": 1.0, "reduce_flashes": false,
 			"reduce_motion": false, "color_safe": false, "master": 1.0, "music": 0.8, "sfx": 1.0, "show_fps": false},
+		"profile": {"initials": DEFAULT_INITIALS},
 		"history": [],
+		"leaderboard": [],
 	}
 
 
@@ -144,7 +151,7 @@ static func _migrate_v0(raw: Dictionary) -> Dictionary:
 ## Fills missing keys from defaults and coerces types, so the rest of the game can trust it.
 static func sanitise(raw: Dictionary) -> Dictionary:
 	var out := defaults()
-	for section: String in ["records", "daily", "unlocks", "settings"]:
+	for section: String in ["records", "daily", "unlocks", "settings", "profile"]:
 		var have: Variant = raw.get(section, {})
 		if typeof(have) != TYPE_DICTIONARY:
 			continue
@@ -160,6 +167,21 @@ static func sanitise(raw: Dictionary) -> Dictionary:
 			if typeof(entry) == TYPE_DICTIONARY:
 				entries.append(_history_entry(entry as Dictionary))
 		out["history"] = entries.slice(maxi(0, entries.size() - HISTORY_CAP))
+	var profile: Dictionary = out["profile"]
+	profile["initials"] = clean_initials(str(profile["initials"]))
+	var board: Variant = raw.get("leaderboard", [])
+	if typeof(board) == TYPE_ARRAY:
+		var rows: Array = []
+		for entry: Variant in board as Array:
+			if typeof(entry) == TYPE_DICTIONARY:
+				var row := _board_entry(entry as Dictionary)
+				if int(row["score"]) > 0:
+					rows.append(row)
+		# Highest first; a stable sort keeps the older of two equal scores above.
+		var sorted: Array = []
+		for row: Variant in rows:
+			sorted.insert(_board_slot(sorted, int((row as Dictionary)["score"])), row)
+		out["leaderboard"] = sorted.slice(0, LEADERBOARD_SIZE)
 	return out
 
 
@@ -184,6 +206,33 @@ static func _history_entry(src: Dictionary) -> Dictionary:
 	return out
 
 
+static func _board_entry(src: Dictionary) -> Dictionary:
+	var out := {"initials": DEFAULT_INITIALS, "score": 0, "wave": 0, "mode": MODE_RUN, "utc": ""}
+	for key: Variant in out.keys():
+		if src.has(key):
+			out[key] = _coerce(src[key], out[key])
+	out["initials"] = clean_initials(str(out["initials"]))
+	return out
+
+
+## Where a new `score` goes in a board sorted highest first: below every equal or higher score.
+static func _board_slot(board: Array, score: int) -> int:
+	var i := 0
+	while i < board.size() and int((board[i] as Dictionary)["score"]) >= score:
+		i += 1
+	return i
+
+
+## Three characters from INITIALS_CHARS, upper-cased; anything else is dropped and the rest is
+## padded from DEFAULT_INITIALS ("ab" → "ABA", "" → "AAA").
+static func clean_initials(text: String) -> String:
+	var out := ""
+	for ch: String in text.to_upper():
+		if out.length() < INITIALS_LEN and INITIALS_CHARS.contains(ch):
+			out += ch
+	return out + DEFAULT_INITIALS.substr(out.length())
+
+
 # ---------------------------------------------------------------- records
 
 func records() -> Dictionary:
@@ -202,6 +251,48 @@ func history() -> Array:
 	return data["history"]
 
 
+func leaderboard() -> Array:
+	return data["leaderboard"]
+
+
+## The initials the next board entry starts with (the last ones entered).
+func initials() -> String:
+	var profile: Dictionary = data["profile"]
+	return str(profile["initials"])
+
+
+## Whether `score` would make the top 10.
+func qualifies(score: int) -> bool:
+	var board := leaderboard()
+	if score <= 0:
+		return false
+	return board.size() < LEADERBOARD_SIZE or score > int((board[board.size() - 1] as Dictionary)["score"])
+
+
+## Adds a qualifying score under the current initials; returns its 0-based rank, or -1.
+func add_score(score: int, wave: int, mode: String, utc_time: String) -> int:
+	if not qualifies(score):
+		return -1
+	var board := leaderboard()
+	var at := _board_slot(board, score)
+	board.insert(at, {"initials": initials(), "score": score, "wave": wave, "mode": mode, "utc": utc_time})
+	while board.size() > LEADERBOARD_SIZE:
+		board.pop_back()
+	return at
+
+
+## Renames the entry at `rank` and remembers the initials for next time. False for a bad rank.
+func set_initials(rank: int, text: String) -> bool:
+	var board := leaderboard()
+	if rank < 0 or rank >= board.size():
+		return false
+	var clean := clean_initials(text)
+	(board[rank] as Dictionary)["initials"] = clean
+	var profile: Dictionary = data["profile"]
+	profile["initials"] = clean
+	return true
+
+
 func endless_unlocked() -> bool:
 	var unlocks: Dictionary = data["unlocks"]
 	return bool(unlocks["endless"])
@@ -218,12 +309,12 @@ func set_setting(key: String, value: Variant) -> bool:
 ## Records a finished run (score, wave reached, victory, seed, best combo, mode, UTC date and time).
 ## Returns what changed: {"high_score": bool, "best_wave": bool, "endless_unlocked": bool,
 ## "daily": DAILY_NONE | DAILY_OFFICIAL | DAILY_PRACTICE, "streak": the daily streak after an official
-## run (else 0)}.
+## run (else 0), "rank": the run's 0-based place in the top 10 (else -1)}.
 func record_run(score: int, wave: int, victory: bool, seed_value: int, best_combo: int, mode: String,
 		utc_date: String, utc_time: String) -> Dictionary:
 	var r := records()
 	var result := {"high_score": score > int(r["high_score"]), "best_wave": wave > int(r["best_wave"]),
-		"endless_unlocked": false, "daily": DAILY_NONE, "streak": 0}
+		"endless_unlocked": false, "daily": DAILY_NONE, "streak": 0, "rank": -1}
 	r["high_score"] = maxi(int(r["high_score"]), score)
 	r["best_wave"] = maxi(int(r["best_wave"]), wave)
 	r["runs"] = int(r["runs"]) + 1
@@ -238,6 +329,7 @@ func record_run(score: int, wave: int, victory: bool, seed_value: int, best_comb
 		result["daily"] = _record_daily(score, utc_date)
 		if result["daily"] == DAILY_OFFICIAL:
 			result["streak"] = int(daily()["streak"])
+	result["rank"] = add_score(score, wave, mode, utc_time)
 	var h := history()
 	h.append({"score": score, "wave": wave, "victory": victory, "seed": seed_value, "mode": mode,
 		"utc": utc_time})

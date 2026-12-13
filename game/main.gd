@@ -54,6 +54,12 @@ const QA_RECORD_SCORE := 48210
 const QA_RECORD_WAVE := 11
 const QA_RECORD_RUNS := 23
 const QA_RECORD_STREAK := 4
+## v3 title_board: [initials, score, wave, mode] rows for the seeded top 10.
+const QA_BOARD: Array[Array] = [["ACE", 48210, 11, "run"], ["NEO", 39950, 10, "daily"], ["KAT", 31020, 9, "run"],
+	["ZED", 27480, 8, "endless"], ["RAY", 22115, 8, "run"], ["MAX", 18300, 7, "daily"], ["JOY", 15240, 6, "run"],
+	["SAM", 11920, 5, "run"], ["LEE", 9310, 4, "daily"], ["BO7", 6025, 3, "run"]]
+## v3 initials: what the player has typed so far (slot 3 active).
+const QA_INITIALS := "NE"
 ## v3 close_call: two ICBMs caught just above the left cities.
 const QA_CLOSE_AT := Vector2(420.0, 885.0)
 const QA_CLOSE_AFTER := 0.25
@@ -164,6 +170,7 @@ func start_mode(mode: RunModes.Mode) -> bool:
 	if mode == RunModes.Mode.DAILY:
 		seed_value = RunModes.daily_seed(SaveStore.utc_date())
 	run.start_run(seed_value, [] as Array[SimSpawn], 1, mode)
+	mode_panel.entry = null
 	afterglow.clear()
 	shockwave.clear()
 	debris.clear()
@@ -176,6 +183,48 @@ func _on_run_finished(victory: bool) -> void:
 	var s := run.sim
 	mode_panel.last_result = SaveStore.record_run(s.score, s.wave, victory, s.run_seed, s.stats.best_combo,
 		RunModes.save_name(run.mode))
+	# v3 (D044): a top-10 run is already on the board under the last initials; the editor renames
+	# it. Under ?autotest=1 there is no editor (the entry keeps the default initials).
+	var rank := int(mode_panel.last_result["rank"])
+	mode_panel.entry = InitialsEntry.new(rank, SaveStore.game.initials()) \
+		if rank >= 0 and not autotest else null
+
+
+## Saves the editor's initials onto its board entry.
+func _save_initials() -> void:
+	var entry := mode_panel.entry
+	if entry != null and SaveStore.game.set_initials(entry.rank, entry.text()):
+		SaveStore.save()
+
+
+## Initials keys while the editor is up (D044): arrows focus and edit it; once focused, letters
+## and digits type, Backspace steps back and Enter or Esc release the keyboard. True if used.
+func _initials_key(event: InputEvent) -> bool:
+	var key := event as InputEventKey
+	if key == null or not key.pressed:
+		return false
+	var entry := mode_panel.entry
+	if event.is_action_pressed(&"ui_up", true) or event.is_action_pressed(&"ui_down", true):
+		entry.focused = true
+		entry.cycle(entry.cursor, 1 if event.is_action_pressed(&"ui_up", true) else -1)
+		_save_initials()
+		return true
+	if event.is_action_pressed(&"ui_left"):
+		entry.move(-1)
+		return true
+	if event.is_action_pressed(&"ui_right"):
+		entry.move(1)
+		return true
+	if not entry.focused:
+		return false
+	if key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER or key.keycode == KEY_ESCAPE:
+		entry.focused = false
+		sfx.play(&"ui_tap")
+	elif key.keycode == KEY_BACKSPACE:
+		entry.back()
+	elif key.unicode > 0 and entry.type_char(String.chr(key.unicode)):
+		_save_initials()
+	return true
 
 
 ## Applies the visual settings (DESIGN §13/§14): colour-safe palette, afterglow, CRT, reduce flashes.
@@ -301,6 +350,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed(&"ui_accept") and title_screen.interactive():
 			_deploy(RunModes.Mode.RUN)
 		return
+	if run.is_run_over() and mode_panel.editing() and _initials_key(event):
+		return
 	if event.is_action_pressed(&"arm_flak"):
 		run.arm(0)
 	elif event.is_action_pressed(&"arm_plasma"):
@@ -359,6 +410,10 @@ func _tap(screen_position: Vector2) -> void:
 			run.pick(target)
 		return
 	if run.is_run_over():
+		if mode_panel.tap_initials(screen_position):
+			sfx.play(&"ui_tap")
+			_save_initials()
+			return
 		var picked := mode_panel.hit(screen_position)
 		if picked >= 0:
 			sfx.play(&"ui_tap")
@@ -375,7 +430,7 @@ func qa_scenarios() -> PackedStringArray:
 	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft", "modes",
 		"title_logo", "hud_closeup", "wave3_mid", "afterglow_on", "afterglow_off", "blast_closeup", "plasma_cloud",
 		"shockwave_multi", "crt_on", "crt_off", "finale_slowmo", "city_hit", "title", "kill_closeup", "launch_closeup", "wave_card", "boss_card", "wave_secured",
-		"close_call", "title_records"])
+		"close_call", "initials", "title_records", "title_board"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
@@ -389,9 +444,12 @@ func qa_prepare(scenario: String) -> void:
 	if scenario == "title":
 		_qa_title()
 		return
-	if scenario == "title_records":
+	if scenario == "title_records" or scenario == "title_board":
 		_qa_seed_records()
 		_qa_title()
+		if scenario == "title_board":
+			title_screen.time = TitleScreen.BOARD_FIRST + TitleScreen.BOARD_HOLD * 0.5
+			title_screen.snap()
 		return
 	if scenario == "kill_closeup":
 		_qa_kill_closeup()
@@ -454,6 +512,13 @@ func qa_prepare(scenario: String) -> void:
 		return
 	if scenario == "modes":
 		_qa_modes()
+		return
+	if scenario == "initials":
+		_qa_modes()
+		for ch: String in QA_INITIALS:
+			mode_panel.entry.type_char(ch)
+		mode_panel.entry.since_change = 0.06
+		mode_panel.time = 0.0
 		return
 	if scenario == "tally" or scenario == "draft":
 		_qa_tally_and_draft(scenario == "draft")
@@ -940,6 +1005,9 @@ func _qa_seed_records() -> void:
 	d["streak"] = QA_RECORD_STREAK
 	d["best_streak"] = QA_RECORD_STREAK
 	d["last_official"] = today
+	g.leaderboard().clear()
+	for row: Array in QA_BOARD:
+		g.set_initials(g.add_score(int(row[1]), int(row[2]), str(row[3]), today), str(row[0]))
 
 
 ## The HUD at 1.6× about its top-right corner: score, upgrade strip and wave counter, mid-wave 3.

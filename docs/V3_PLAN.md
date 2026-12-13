@@ -19,9 +19,13 @@ replays exactly from its seed plus its command log, with no video and no assets.
   `daily.best_streak`, `daily.last_official`), shown on the DAILY button (in place of the date), the
   title records line and the run-over flare ("3-DAY STREAK"). It stays alive until a whole UTC day
   is missed.
-- [ ] **V3.3 Initials top-10.** `leaderboard` in the save: {initials, score, wave, mode, utc},
-  10 entries. A qualifying run ends in an initials entry (three letter wheels, tap or keys, with
-  a flourish). The table cycles on the title. Skipped under `?autotest=1`.
+- [x] **V3.3 Initials top-10.** `leaderboard` (10 rows of {initials, score, wave, mode, utc}) and
+  `profile.initials` in the save. A top-10 run goes on the board at game over under the last
+  initials, so retrying never loses it. The run-over screen shows "TOP 10 · RANK n" and three
+  letter slots (tap the top half for up, the bottom half for down; arrows focus the keyboard, then
+  letters type, Backspace steps back, Enter releases). Every change renames the entry and saves.
+  The title alternates the logo with a HIGH SCORES board (7 s in, then 6 s of board every 15 s).
+  No editor under `?autotest=1`.
 - [ ] **V3.4 Replays.** Each run records its commands (fire, arm, draft pick, reroll) by tick.
   The best run's log is saved (bounded), and the title attract plays it back ("REPLAY · AAA ·
   12,345") instead of the bot when one exists. A determinism test checks that the replay

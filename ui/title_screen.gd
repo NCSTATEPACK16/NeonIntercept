@@ -5,7 +5,8 @@ extends Control
 ## centred at DEPLOY_Y, where the web smoke test taps), DAILY STRIKE and ENDLESS (locked until the
 ## first victory). Records sit in the bottom bar; a blinking DEMO tag sits top-right (the top-left
 ## 120×80 stays free). It shows itself while the run is in TITLE and fades out over FADE_SECONDS
-## once a run starts. Purely visual: Main hit-tests taps through hit().
+## once a run starts. v3 (D044): once the save has a top 10, the logo and a HIGH SCORES board take
+## turns in the logo's place (board_mix()). Purely visual: Main hit-tests taps through hit().
 
 const MODES: Array[RunModes.Mode] = [RunModes.Mode.RUN, RunModes.Mode.DAILY, RunModes.Mode.ENDLESS]
 ## Letterbox bar height as a share of the window height (about 2.35:1 on a 4:3 window).
@@ -32,6 +33,20 @@ const BREATHE_HZ := 0.9
 const MENU_DELAY := 0.9
 const MENU_IN := 0.35
 const GLINT_SPEED := 0.22
+## v3 board cycle: first shown BOARD_FIRST s into the title, then BOARD_HOLD s of board for every
+## LOGO_HOLD s of logo, cross-fading over BOARD_FADE s.
+const BOARD_FIRST := 7.0
+const BOARD_HOLD := 6.0
+const LOGO_HOLD := 9.0
+const BOARD_FADE := 0.5
+const BOARD_TITLE_HEIGHT := 30.0
+const BOARD_ROW_HEIGHT := 20.0
+const BOARD_ROW_STEP := 36.0
+const BOARD_COLUMN_GAP := 70.0
+const BOARD_ROWS := 5
+## The board sits on a dark panel so the attract battle behind it can't swallow the rows.
+const BOARD_PAD := Vector2(48.0, 26.0)
+const BOARD_PANEL_ALPHA := 0.8
 
 var run: RunController
 var logo: TitleLogo
@@ -129,11 +144,38 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
+## 0 = the logo, 1 = the HIGH SCORES board, at title time `t` (cross-fades at the edges).
+static func board_mix(t: float) -> float:
+	var into := t - BOARD_FIRST
+	if into < 0.0:
+		return 0.0
+	var phase := fmod(into, BOARD_HOLD + LOGO_HOLD)
+	if phase >= BOARD_HOLD:
+		return 0.0
+	return minf(smoothstep(0.0, BOARD_FADE, phase), 1.0 - smoothstep(BOARD_HOLD - BOARD_FADE, BOARD_HOLD, phase))
+
+
+## The board's share right now: none while the save has no top 10.
+func board_share() -> float:
+	return board_mix(time) if not SaveStore.game.leaderboard().is_empty() else 0.0
+
+
+## One board row: "1  ACE  48210  W11" plus a mode tag (DAILY / ENDLESS).
+static func board_row(rank: int, row: Dictionary) -> String:
+	var out := "%d  %s  %d  W%d" % [rank + 1, str(row["initials"]), int(row["score"]), int(row["wave"])]
+	match str(row["mode"]):
+		SaveGame.MODE_DAILY:
+			out += "  DAILY"
+		SaveGame.MODE_ENDLESS:
+			out += "  ENDLESS"
+	return out
+
+
 func _sync() -> void:
 	visible = fade > 0.0
 	if logo != null and (visible or _was_showing):
 		logo.visible = visible
-		logo.modulate.a = fade
+		logo.modulate.a = fade * (1.0 - board_share())
 		# Leaving: the logo lifts and grows slightly as it fades.
 		var lift := 1.0 - fade
 		logo.scale = Vector2.ONE * (1.0 + 0.08 * lift)
@@ -167,6 +209,9 @@ func _draw() -> void:
 	if fmod(time * DEMO_HZ, 1.0) < 0.6:
 		VectorFont.add_to(batch, "DEMO PLAY", Vector2(safe_rect.end.x - 24.0 - VectorFont.measure("DEMO PLAY", DEMO_HEIGHT),
 			maxf(bar * 0.5 - DEMO_HEIGHT * 0.5, safe_rect.position.y + 12.0)), DEMO_HEIGHT, Color(Palette.HUD_WARN, fade))
+	var board := board_share() * fade
+	if board > 0.0:
+		_board(batch, board)
 	var menu := menu_progress(time) * fade
 	if menu > 0.0:
 		for i: int in MODES.size():
@@ -217,6 +262,47 @@ func _sub(m: RunModes.Mode, locked: bool) -> String:
 		RunModes.Mode.ENDLESS:
 			return "WIN A RUN TO UNLOCK" if locked else "SCORE ONLY"
 	return "15 WAVES  ·  TAP TO START"
+
+
+func _board(batch: NeonBatch, k: float) -> void:
+	var rows := SaveStore.game.leaderboard()
+	var c := Vector2(safe_rect.get_center().x, safe_rect.position.y + safe_rect.size.y * TitleLogo.CENTER_Y)
+	var top := c.y - (BOARD_TITLE_HEIGHT + BOARD_ROW_STEP * float(BOARD_ROWS)) * 0.5
+	var title := "HIGH SCORES"
+	VectorFont.add_to(batch, title, Vector2(c.x - VectorFont.measure(title, BOARD_TITLE_HEIGHT) * 0.5, top),
+		BOARD_TITLE_HEIGHT, Color(Palette.RARITY_RARE, k))
+	var half := VectorFont.measure(title, BOARD_TITLE_HEIGHT) * 0.5 + 24.0
+	var rule_y := top + BOARD_TITLE_HEIGHT * 0.5
+	var y0 := top + BOARD_TITLE_HEIGHT + (BOARD_ROW_STEP - BOARD_ROW_HEIGHT)
+	var left_w := _column_width(rows)
+	var right_w := _column_width(rows, BOARD_ROWS)
+	var half_w := maxf(left_w, right_w) + BOARD_COLUMN_GAP * 0.5 + BOARD_PAD.x
+	var panel := Rect2(Vector2(c.x - half_w, top - BOARD_PAD.y),
+		Vector2(half_w * 2.0, BOARD_TITLE_HEIGHT + BOARD_ROW_STEP * float(BOARD_ROWS) + BOARD_PAD.y * 2.0))
+	draw_rect(panel, Color(Palette.BG_TOP, BOARD_PANEL_ALPHA * k))
+	batch.add_closed(PackedVector2Array([panel.position, Vector2(panel.end.x, panel.position.y), panel.end,
+		Vector2(panel.position.x, panel.end.y)]), Color(Palette.RARITY_RARE, 0.35 * k), 0.4)
+	var rule := maxf(half_w - half - BOARD_PAD.x * 0.5, 0.0)
+	batch.add_line(Vector2(c.x - half - rule, rule_y), Vector2(c.x - half, rule_y), Color(Palette.RARITY_RARE, 0.6 * k), 0.4)
+	batch.add_line(Vector2(c.x + half, rule_y), Vector2(c.x + half + rule, rule_y), Color(Palette.RARITY_RARE, 0.6 * k), 0.4)
+	for i: int in mini(rows.size(), BOARD_ROWS * 2):
+		var column := i / BOARD_ROWS
+		var line := board_row(i, rows[i] as Dictionary)
+		var x := c.x + BOARD_COLUMN_GAP * 0.5 if column == 1 else c.x - BOARD_COLUMN_GAP * 0.5 - left_w
+		var y := y0 + BOARD_ROW_STEP * float(i % BOARD_ROWS)
+		# Rows land one after another as the board fades in.
+		var row_k := clampf(k * 1.6 - float(i) * 0.06, 0.0, 1.0)
+		var color := Palette.BLAST_CORE_A if i == 0 else Palette.CITY_LINE
+		VectorFont.add_to(batch, line, Vector2(x - 24.0 * (1.0 - row_k), y), BOARD_ROW_HEIGHT, Color(color, row_k))
+
+
+## The widest row of a column (rows from..from+BOARD_ROWS), so the columns sit either side of
+## the centre.
+func _column_width(rows: Array, from: int = 0) -> float:
+	var w := 0.0
+	for i: int in range(from, mini(rows.size(), from + BOARD_ROWS)):
+		w = maxf(w, VectorFont.measure(board_row(i, rows[i] as Dictionary), BOARD_ROW_HEIGHT))
+	return w
 
 
 func _records(batch: NeonBatch, full: Rect2, bar: float, k: float) -> void:
