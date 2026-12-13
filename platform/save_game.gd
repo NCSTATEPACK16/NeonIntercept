@@ -16,6 +16,7 @@ const MODE_DAILY := "daily"
 const DAILY_NONE := ""
 const DAILY_OFFICIAL := "official"
 const DAILY_PRACTICE := "practice"
+const SECONDS_PER_DAY := 86400
 
 var data: Dictionary = defaults()
 ## Where the last load came from: "file", "backup" or "defaults".
@@ -26,7 +27,8 @@ static func defaults() -> Dictionary:
 	return {
 		"version": VERSION,
 		"records": {"high_score": 0, "best_wave": 0, "runs": 0, "victories": 0, "best_combo": 0},
-		"daily": {"date": "", "official_score": -1, "practice_best": 0},
+		"daily": {"date": "", "official_score": -1, "practice_best": 0, "streak": 0, "best_streak": 0,
+			"last_official": ""},
 		"unlocks": {"endless": false},
 		"settings": {"crt": true, "afterglow": true, "shake": 1.0, "reduce_flashes": false,
 			"reduce_motion": false, "color_safe": false, "master": 1.0, "music": 0.8, "sfx": 1.0, "show_fps": false},
@@ -215,12 +217,13 @@ func set_setting(key: String, value: Variant) -> bool:
 
 ## Records a finished run (score, wave reached, victory, seed, best combo, mode, UTC date and time).
 ## Returns what changed: {"high_score": bool, "best_wave": bool, "endless_unlocked": bool,
-## "daily": DAILY_NONE | DAILY_OFFICIAL | DAILY_PRACTICE}.
+## "daily": DAILY_NONE | DAILY_OFFICIAL | DAILY_PRACTICE, "streak": the daily streak after an official
+## run (else 0)}.
 func record_run(score: int, wave: int, victory: bool, seed_value: int, best_combo: int, mode: String,
 		utc_date: String, utc_time: String) -> Dictionary:
 	var r := records()
 	var result := {"high_score": score > int(r["high_score"]), "best_wave": wave > int(r["best_wave"]),
-		"endless_unlocked": false, "daily": DAILY_NONE}
+		"endless_unlocked": false, "daily": DAILY_NONE, "streak": 0}
 	r["high_score"] = maxi(int(r["high_score"]), score)
 	r["best_wave"] = maxi(int(r["best_wave"]), wave)
 	r["runs"] = int(r["runs"]) + 1
@@ -233,6 +236,8 @@ func record_run(score: int, wave: int, victory: bool, seed_value: int, best_comb
 			result["endless_unlocked"] = true
 	if mode == MODE_DAILY:
 		result["daily"] = _record_daily(score, utc_date)
+		if result["daily"] == DAILY_OFFICIAL:
+			result["streak"] = int(daily()["streak"])
 	var h := history()
 	h.append({"score": score, "wave": wave, "victory": victory, "seed": seed_value, "mode": mode,
 		"utc": utc_time})
@@ -250,9 +255,56 @@ func _record_daily(score: int, utc_date: String) -> String:
 		d["practice_best"] = 0
 	if int(d["official_score"]) < 0:
 		d["official_score"] = score
+		_extend_streak(utc_date)
 		return DAILY_OFFICIAL
 	d["practice_best"] = maxi(int(d["practice_best"]), score)
 	return DAILY_PRACTICE
+
+
+## v3 (D043): an official Daily Strike on the day after the last one extends the streak; any
+## other day starts a new streak of 1.
+func _extend_streak(utc_date: String) -> void:
+	var d := daily()
+	var last := str(d["last_official"])
+	if last == utc_date:
+		return
+	d["streak"] = int(d["streak"]) + 1 if last != "" and last == day_before(utc_date) else 1
+	d["best_streak"] = maxi(int(d["best_streak"]), int(d["streak"]))
+	d["last_official"] = utc_date
+
+
+## The streak still alive on `utc_date`: kept while the last official Daily Strike was today or
+## yesterday, 0 once a day has been missed.
+func streak(utc_date: String) -> int:
+	var d := daily()
+	var last := str(d["last_official"])
+	if last == "" or (last != utc_date and last != day_before(utc_date)):
+		return 0
+	return int(d["streak"])
+
+
+## The UTC date before "YYYY-MM-DD" ("" for anything that isn't a date).
+static func day_before(utc_date: String) -> String:
+	var parts := utc_date.split("-")
+	if parts.size() != 3 or not parts[0].is_valid_int() or not parts[1].is_valid_int() or not parts[2].is_valid_int():
+		return ""
+	var year := int(parts[0])
+	var month := int(parts[1])
+	var day := int(parts[2])
+	if year < 1970 or month < 1 or month > 12 or day < 1 or day > days_in_month(year, month):
+		return ""
+	var unix := Time.get_unix_time_from_datetime_dict({"year": year, "month": month, "day": day, "hour": 12,
+		"minute": 0, "second": 0})
+	if Time.get_date_string_from_unix_time(unix) != utc_date:
+		return ""  # e.g. "2026-1-5": a real day, but not in the save's zero-padded form.
+	return Time.get_date_string_from_unix_time(unix - SECONDS_PER_DAY)
+
+
+static func days_in_month(year: int, month: int) -> int:
+	if month == 2:
+		var leap := (year % 4 == 0 and year % 100 != 0) or year % 400 == 0
+		return 29 if leap else 28
+	return 30 if month in [4, 6, 9, 11] else 31
 
 
 ## Whether today's Daily Strike already has its official score.

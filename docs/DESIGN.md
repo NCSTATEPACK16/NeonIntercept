@@ -252,7 +252,7 @@ Reduce motion (shake ×0.25, no zoom punch, slow-mo keeps time scaling but no ca
 {
   "version": 1,
   "records": {"high_score": 0, "best_wave": 0, "runs": 0, "victories": 0, "best_combo": 0},
-  "daily": {"date": "", "official_score": -1, "practice_best": 0},
+  "daily": {"date": "", "official_score": -1, "practice_best": 0, "streak": 0, "best_streak": 0, "last_official": ""},
   "unlocks": {"endless": false},
   "settings": {"crt": true, "afterglow": true, "shake": 1.0, "reduce_flashes": false, "reduce_motion": false,
                "color_safe": false, "master": 1.0, "music": 0.8, "sfx": 1.0, "show_fps": false},

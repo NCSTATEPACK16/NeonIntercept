@@ -78,7 +78,7 @@ func _draw() -> void:
 			RunModes.Mode.RUN:
 				sub = "15 WAVES"
 			RunModes.Mode.DAILY:
-				sub = "PRACTICE  ·  " + today if game.daily_done(today) else "OFFICIAL  ·  " + today
+				sub = RunModes.daily_subtitle(game.daily_done(today), today, game.streak(today))
 			RunModes.Mode.ENDLESS:
 				sub = "LOCKED  ·  WIN A RUN" if locked else "SCORE ONLY"
 		draw_string(font, rect.position + Vector2(0.0, 76.0), sub, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x,
@@ -97,6 +97,8 @@ func _draw() -> void:
 	match str(last_result.get("daily", "")):
 		SaveGame.DAILY_OFFICIAL:
 			flares.append("DAILY STRIKE: OFFICIAL SCORE")
+			if int(last_result.get("streak", 0)) > 1:
+				flares.append("%d-DAY STREAK" % int(last_result["streak"]))
 		SaveGame.DAILY_PRACTICE:
 			flares.append("DAILY STRIKE: PRACTICE")
 	if not flares.is_empty():

@@ -15,8 +15,10 @@ replays exactly from its seed plus its command log, with no video and no assets.
   bases) scores +50 × m, with no combo multiplier, and counts in `RunStats.close_calls`. The sim
   emits `CLOSE_CALL` after the kill. The view shows one "CLOSE CALL ×n +pts" banner per blast, and the
   top combo arpeggio step plays.
-- [ ] **V3.2 Daily streak.** Consecutive UTC days with an official Daily Strike (`daily.streak`,
-  `daily.best_streak`), shown on the title's DAILY button and records line.
+- [x] **V3.2 Daily streak.** Consecutive UTC days with an official Daily Strike (`daily.streak`,
+  `daily.best_streak`, `daily.last_official`), shown on the DAILY button (in place of the date), the
+  title records line and the run-over flare ("3-DAY STREAK"). It stays alive until a whole UTC day
+  is missed.
 - [ ] **V3.3 Initials top-10.** `leaderboard` in the save: {initials, score, wave, mode, utc},
   10 entries. A qualifying run ends in an initials entry (three letter wheels, tap or keys, with
   a flourish). The table cycles on the title. Skipped under `?autotest=1`.

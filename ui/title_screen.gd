@@ -213,7 +213,7 @@ func _sub(m: RunModes.Mode, locked: bool) -> String:
 	match m:
 		RunModes.Mode.DAILY:
 			var today := SaveStore.utc_date()
-			return ("PRACTICE  " if SaveStore.game.daily_done(today) else "OFFICIAL  ") + today
+			return RunModes.daily_subtitle(SaveStore.game.daily_done(today), today, SaveStore.game.streak(today))
 		RunModes.Mode.ENDLESS:
 			return "WIN A RUN TO UNLOCK" if locked else "SCORE ONLY"
 	return "15 WAVES  ·  TAP TO START"
@@ -221,14 +221,18 @@ func _sub(m: RunModes.Mode, locked: bool) -> String:
 
 func _records(batch: NeonBatch, full: Rect2, bar: float, k: float) -> void:
 	var r := SaveStore.game.records()
-	var info := records_text(int(r["high_score"]), int(r["best_wave"]), int(r["runs"]))
+	var info := records_text(int(r["high_score"]), int(r["best_wave"]), int(r["runs"]),
+		SaveStore.game.streak(SaveStore.utc_date()))
 	var y := full.end.y - bar * 0.5 - INFO_HEIGHT * 0.5
 	y = minf(y, safe_rect.end.y - INFO_HEIGHT - 12.0)
 	VectorFont.add_to(batch, info, Vector2(safe_rect.get_center().x - VectorFont.measure(info, INFO_HEIGHT) * 0.5, y),
 		INFO_HEIGHT, Color(Palette.HUD_TEXT, 0.7 * k))
 
 
-static func records_text(high: int, best_wave: int, runs: int) -> String:
+static func records_text(high: int, best_wave: int, runs: int, streak: int = 0) -> String:
 	if runs <= 0:
 		return "SIX CITIES  ·  THREE BATTERIES  ·  FIFTEEN WAVES"
-	return "BEST %d  ·  BEST WAVE %d  ·  RUNS %d" % [high, best_wave, runs]
+	var out := "BEST %d  ·  BEST WAVE %d  ·  RUNS %d" % [high, best_wave, runs]
+	if streak > 0:
+		out += "  ·  DAILY STREAK %d" % streak
+	return out

@@ -49,6 +49,11 @@ const QA_LAUNCH_ZOOM := 1.6
 const QA_KILL_AT := Vector2(700.0, 420.0)
 const QA_KILL_SHATTER := 0.16
 const QA_KILL_ZOOM := 2.2
+## v3 title_records: the seeded returning-player save.
+const QA_RECORD_SCORE := 48210
+const QA_RECORD_WAVE := 11
+const QA_RECORD_RUNS := 23
+const QA_RECORD_STREAK := 4
 ## v3 close_call: two ICBMs caught just above the left cities.
 const QA_CLOSE_AT := Vector2(420.0, 885.0)
 const QA_CLOSE_AFTER := 0.25
@@ -370,7 +375,7 @@ func qa_scenarios() -> PackedStringArray:
 	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft", "modes",
 		"title_logo", "hud_closeup", "wave3_mid", "afterglow_on", "afterglow_off", "blast_closeup", "plasma_cloud",
 		"shockwave_multi", "crt_on", "crt_off", "finale_slowmo", "city_hit", "title", "kill_closeup", "launch_closeup", "wave_card", "boss_card", "wave_secured",
-		"close_call"])
+		"close_call", "title_records"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
@@ -382,6 +387,10 @@ func qa_prepare(scenario: String) -> void:
 		_qa_title_logo()
 		return
 	if scenario == "title":
+		_qa_title()
+		return
+	if scenario == "title_records":
+		_qa_seed_records()
 		_qa_title()
 		return
 	if scenario == "kill_closeup":
@@ -675,6 +684,7 @@ func _qa_reset_views() -> void:
 	hud_layer.transform = Transform2D.IDENTITY
 	apply_settings(SaveStore.game.settings())
 	afterglow.clear()
+	fx.clear()
 	shockwave.clear()
 	shockwave.age_scale = 1.0
 	sparks.clear()
@@ -913,6 +923,23 @@ func _qa_title() -> void:
 	fx.age_scale = 0.0
 	sparks.age_scale = 0.0
 	debris.age_scale = 0.0
+
+
+## v3: a returning player's save (records, a live 4-day Daily streak, today's Daily done) in the
+## throwaway QA save, in memory only. Runs last, so earlier frames keep a first-run title.
+func _qa_seed_records() -> void:
+	var g := SaveStore.game
+	var today := SaveStore.utc_date()
+	var r := g.records()
+	r["high_score"] = QA_RECORD_SCORE
+	r["best_wave"] = QA_RECORD_WAVE
+	r["runs"] = QA_RECORD_RUNS
+	var d := g.daily()
+	d["date"] = today
+	d["official_score"] = QA_RECORD_SCORE
+	d["streak"] = QA_RECORD_STREAK
+	d["best_streak"] = QA_RECORD_STREAK
+	d["last_official"] = today
 
 
 ## The HUD at 1.6× about its top-right corner: score, upgrade strip and wave counter, mid-wave 3.

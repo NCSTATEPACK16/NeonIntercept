@@ -36,3 +36,12 @@ static func label(mode: Mode) -> String:
 ## Endless never ends in VICTORY; the other modes end after wave 15.
 static func has_last_wave(mode: Mode) -> bool:
 	return mode != Mode.ENDLESS
+
+
+## The DAILY STRIKE button's second line: official or practice, and the live streak (v3, D043)
+## in place of the date once there is one.
+static func daily_subtitle(done: bool, utc_date: String, streak: int) -> String:
+	var kind := "PRACTICE" if done else "OFFICIAL"
+	if streak > 0:
+		return "%s  ·  STREAK %d" % [kind, streak]
+	return "%s  ·  %s" % [kind, utc_date]
