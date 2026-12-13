@@ -205,10 +205,13 @@ func _draw() -> void:
 	batch.add_line(Vector2(gx - 60.0, bar), Vector2(gx + 60.0, bar), glint, 0.5)
 	var gx2 := full.end.x - full.size.x * g
 	batch.add_line(Vector2(gx2 - 60.0, full.end.y - bar), Vector2(gx2 + 60.0, full.end.y - bar), glint, 0.5)
-	# DEMO tag, top right inside the bar.
-	if fmod(time * DEMO_HZ, 1.0) < 0.6:
-		VectorFont.add_to(batch, "DEMO PLAY", Vector2(safe_rect.end.x - 24.0 - VectorFont.measure("DEMO PLAY", DEMO_HEIGHT),
-			maxf(bar * 0.5 - DEMO_HEIGHT * 0.5, safe_rect.position.y + 12.0)), DEMO_HEIGHT, Color(Palette.HUD_WARN, fade))
+	# DEMO tag, top right inside the bar (v3.4: the replay tag and its live score during a replay).
+	var tag := demo_tag()
+	var replaying := run != null and run.replay != null
+	if replaying or fmod(time * DEMO_HZ, 1.0) < 0.6:
+		VectorFont.add_to(batch, tag, Vector2(safe_rect.end.x - 24.0 - VectorFont.measure(tag, DEMO_HEIGHT),
+			maxf(bar * 0.5 - DEMO_HEIGHT * 0.5, safe_rect.position.y + 12.0)), DEMO_HEIGHT,
+			Color(Palette.RARITY_RARE if replaying else Palette.HUD_WARN, fade))
 	var board := board_share() * fade
 	if board > 0.0:
 		_board(batch, board)
@@ -262,6 +265,13 @@ func _sub(m: RunModes.Mode, locked: bool) -> String:
 		RunModes.Mode.ENDLESS:
 			return "WIN A RUN TO UNLOCK" if locked else "SCORE ONLY"
 	return "15 WAVES  ·  TAP TO START"
+
+
+## "DEMO PLAY", or "REPLAY · BEST RUN  12345" while the attract replays the saved best run.
+func demo_tag() -> String:
+	if run != null and run.replay != null and run.sim != null:
+		return "REPLAY · BEST RUN  %d" % run.sim.score
+	return "DEMO PLAY"
 
 
 func _board(batch: NeonBatch, k: float) -> void:

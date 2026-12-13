@@ -26,7 +26,11 @@ replays exactly from its seed plus its command log, with no video and no assets.
   letters type, Backspace steps back, Enter releases). Every change renames the entry and saves.
   The title alternates the logo with a HIGH SCORES board (7 s in, then 6 s of board every 15 s).
   No editor under `?autotest=1`.
-- [ ] **V3.4 Replays.** Each run records its commands (fire, arm, draft pick, reroll) by tick.
-  The best run's log is saved (bounded), and the title attract plays it back ("REPLAY · AAA ·
-  12,345") instead of the bot when one exists. A determinism test checks that the replay
-  reproduces the score and state hash exactly.
+- [x] **V3.4 Replays.** `RunController.recorder` (a `ReplayLog`) records every call that changes
+  the sim, with its tick: wave starts (plus the score then, as a desync check), draft open, pick,
+  reroll and fire commands (targets quantised to 1/8 px before they reach the sim). A new #1 run
+  saves its log in the save (`replay`, bounded ints). Every third attract on the title plays it
+  back from tick 0 in TITLE ("REPLAY · BEST RUN" and its live score), fast-forwarding 4× through
+  empty skies, for up to 75 s. A log that no longer matches the rules is dropped. A determinism
+  test replays a played run (taps, armed batteries, reroll, pick, two waves) to the identical
+  state hash.

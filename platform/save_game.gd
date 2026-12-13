@@ -22,6 +22,8 @@ const LEADERBOARD_SIZE := 10
 const INITIALS_LEN := 3
 const INITIALS_CHARS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 const DEFAULT_INITIALS := "AAA"
+## v3.4: the best run's replay (ReplayLog.encode() ints); a bigger list isn't trusted.
+const REPLAY_MAX_INTS := 4 + 5 * ReplayLog.MAX_OPS
 
 var data: Dictionary = defaults()
 ## Where the last load came from: "file", "backup" or "defaults".
@@ -40,6 +42,7 @@ static func defaults() -> Dictionary:
 		"profile": {"initials": DEFAULT_INITIALS},
 		"history": [],
 		"leaderboard": [],
+		"replay": [],
 	}
 
 
@@ -169,6 +172,15 @@ static func sanitise(raw: Dictionary) -> Dictionary:
 		out["history"] = entries.slice(maxi(0, entries.size() - HISTORY_CAP))
 	var profile: Dictionary = out["profile"]
 	profile["initials"] = clean_initials(str(profile["initials"]))
+	var replay_ints: Variant = raw.get("replay", [])
+	if typeof(replay_ints) == TYPE_ARRAY and (replay_ints as Array).size() <= REPLAY_MAX_INTS:
+		var ints: Array = []
+		for v: Variant in replay_ints as Array:
+			if typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT:
+				ints.clear()
+				break
+			ints.append(int(v))
+		out["replay"] = ints
 	var board: Variant = raw.get("leaderboard", [])
 	if typeof(board) == TYPE_ARRAY:
 		var rows: Array = []
@@ -291,6 +303,16 @@ func set_initials(rank: int, text: String) -> bool:
 	var profile: Dictionary = data["profile"]
 	profile["initials"] = clean
 	return true
+
+
+## The best run's replay as ReplayLog.encode() ints ([] for none). The save layer doesn't decode
+## it: ReplayLog.decode() validates it where it is played.
+func replay() -> Array:
+	return data["replay"]
+
+
+func set_replay(ints: Array) -> void:
+	data["replay"] = ints.duplicate()
 
 
 func endless_unlocked() -> bool:

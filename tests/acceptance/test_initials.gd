@@ -54,6 +54,12 @@ func test_initials_entry_after_a_top_ten_run() -> void:
 	expect_eq(int(main.mode_panel.last_result["rank"]), 0, "ranked first")
 	expect_true(main.mode_panel.editing(), "the editor is up")
 	expect_eq(_board_initials(0), "AAA", "on the board already, default initials")
+	# v3.4 (D046): the new best run's replay is saved for the title.
+	var saved := ReplayLog.decode(SaveStore.game.replay())
+	if expect_true(saved != null, "the best run's replay is saved"):
+		expect_eq(saved.run_seed, main.run.sim.run_seed, "under the run's seed")
+		expect_eq(saved.mode, RunModes.Mode.RUN, "and mode")
+	expect_true(main.run.attract_replay != null, "and handed to the attract")
 	# Top half of the first slot steps A -> B and saves.
 	var slot := main.mode_panel.slot_rect(0)
 	_touch_screen(main, slot.get_center() - Vector2(0.0, slot.size.y * 0.3))

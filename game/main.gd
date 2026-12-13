@@ -54,6 +54,9 @@ const QA_RECORD_SCORE := 48210
 const QA_RECORD_WAVE := 11
 const QA_RECORD_RUNS := 23
 const QA_RECORD_STREAK := 4
+## v3.4 title_replay: how long the recorded run lasts, and how far into its replay the frame is.
+const QA_REPLAY_RECORD_TICKS := 1500
+const QA_REPLAY_SHOW_TICKS := 1300
 ## v3 title_board: [initials, score, wave, mode] rows for the seeded top 10.
 const QA_BOARD: Array[Array] = [["ACE", 48210, 11, "run"], ["NEO", 39950, 10, "daily"], ["KAT", 31020, 9, "run"],
 	["ZED", 27480, 8, "endless"], ["RAY", 22115, 8, "run"], ["MAX", 18300, 7, "daily"], ["JOY", 15240, 6, "run"],
@@ -149,6 +152,7 @@ func _pick_seed() -> int:
 
 ## V2.1: the title screen over a live attract battle (WebHooks "TITLE").
 func show_title() -> void:
+	run.attract_replay = ReplayLog.decode(SaveStore.game.replay())
 	run.start_attract(_pick_seed(), Catalog.ATTRACT_WAVES[0])
 	afterglow.clear()
 	shockwave.clear()
@@ -186,6 +190,11 @@ func _on_run_finished(victory: bool) -> void:
 	# v3 (D044): a top-10 run is already on the board under the last initials; the editor renames
 	# it. Under ?autotest=1 there is no editor (the entry keeps the default initials).
 	var rank := int(mode_panel.last_result["rank"])
+	# v3.4 (D046): a new best run keeps its replay for the title's attract.
+	if rank == 0 and run.recorder != null and not run.recorder.full():
+		SaveStore.game.set_replay(run.recorder.encode())
+		SaveStore.save()
+		run.attract_replay = run.recorder
 	mode_panel.entry = InitialsEntry.new(rank, SaveStore.game.initials()) \
 		if rank >= 0 and not autotest else null
 
@@ -280,7 +289,12 @@ func _process(_delta: float) -> void:
 
 ## Feeds the attract battle's bot; a new attract run gets a new bot.
 func _drive_attract() -> void:
-	if not run.attract or run.state != RunController.State.TITLE:
+	if run.replay_rejected:
+		# v3.4: the saved replay no longer matches the rules; forget it.
+		run.replay_rejected = false
+		SaveStore.game.set_replay([])
+		SaveStore.save()
+	if not run.attract or run.state != RunController.State.TITLE or run.replay != null:
 		_attract_bot = null
 		_attract_sim = null
 		return
@@ -430,7 +444,7 @@ func qa_scenarios() -> PackedStringArray:
 	return PackedStringArray(["midwave", "bestiary", "scoring", "chaos", "arsenal", "defense", "tally", "draft", "modes",
 		"title_logo", "hud_closeup", "wave3_mid", "afterglow_on", "afterglow_off", "blast_closeup", "plasma_cloud",
 		"shockwave_multi", "crt_on", "crt_off", "finale_slowmo", "city_hit", "title", "kill_closeup", "launch_closeup", "wave_card", "boss_card", "wave_secured",
-		"close_call", "initials", "title_records", "title_board"])
+		"close_call", "initials", "title_records", "title_board", "title_replay"])
 
 
 ## Deterministic mid-action frame: a running wave, live interceptors from all three batteries,
@@ -443,6 +457,9 @@ func qa_prepare(scenario: String) -> void:
 		return
 	if scenario == "title":
 		_qa_title()
+		return
+	if scenario == "title_replay":
+		_qa_title_replay()
 		return
 	if scenario == "title_records" or scenario == "title_board":
 		_qa_seed_records()
@@ -983,6 +1000,32 @@ func _qa_title() -> void:
 	title_screen.snap()
 	title_screen.time = TitleScreen.MENU_DELAY + TitleScreen.MENU_IN + 1.0
 	title_screen.age_scale = 0.0
+	title_logo.time = TitleLogo.build_seconds() + TitleLogo.GLINT_CROSS * 0.45
+	title_logo.age_scale = 0.0
+	fx.age_scale = 0.0
+	sparks.age_scale = 0.0
+	debris.age_scale = 0.0
+
+
+## v3.4: the title while the attract replays a best run: a recorded run (an AutoPilot playing
+## through the player's tap path), played back in TITLE with the REPLAY tag and its live score.
+func _qa_title_replay() -> void:
+	run.auto_step = false
+	run.start_run(QA_SEED)
+	var bot := AutoPilot.new(QA_SEED, Catalog.bot_skill(Catalog.ATTRACT_SKILL))
+	for _i: int in QA_REPLAY_RECORD_TICKS:
+		if run.accepts_fire():
+			for c: FireCommand in bot.think(run.sim):
+				if c.target.y < Catalog.SILO_TAP_TOP_Y:
+					run.handle_tap(c.target)
+		run.advance_ticks(1)
+	var log := run.recorder
+	run.start_replay_attract(log)
+	run.advance_ticks(QA_REPLAY_SHOW_TICKS)
+	title_screen.snap()
+	title_screen.time = TitleScreen.MENU_DELAY + TitleScreen.MENU_IN + 1.0
+	title_screen.age_scale = 0.0
+	title_logo.visible = true
 	title_logo.time = TitleLogo.build_seconds() + TitleLogo.GLINT_CROSS * 0.45
 	title_logo.age_scale = 0.0
 	fx.age_scale = 0.0

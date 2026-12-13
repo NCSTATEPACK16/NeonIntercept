@@ -37,6 +37,15 @@ var wave_number: int = 0
 ## AutoPilot commands. It never records, counts shots, drafts or leaves TITLE on its own: when its
 ## wave clears or its cities fall it restarts on the next ATTRACT_WAVES entry.
 var attract: bool = false
+## v3.4 (D046): the current run's replay log (directed runs only; null in attract and scripted
+## runs). Every sim-changing call below is written to it with its tick.
+var recorder: ReplayLog = null
+## v3.4: an attract replay plays this back (the title shows the best run instead of the bot).
+var replay: ReplayPlayer = null
+## v3.4: the saved best run Main hands over; every ATTRACT_REPLAY_EVERY-th attract plays it.
+var attract_replay: ReplayLog = null
+## v3.4: set when an attract replay stopped because it no longer matched the sim (Main drops it).
+var replay_rejected: bool = false
 var attract_runs: int = 0
 var _attract_over_ticks: int = -1
 
@@ -54,6 +63,7 @@ func start_run(seed_value: int, first_plan: Array[SimSpawn] = [], first_wave: in
 	_reset(seed_value, run_mode, first_wave)
 	directed_waves = first_plan.is_empty()
 	if directed_waves:
+		recorder = ReplayLog.new(seed_value, run_mode)
 		_set_state(State.WAVE_INTRO)
 	else:
 		sim.start_wave(wave_number, first_plan)
@@ -72,6 +82,37 @@ func start_attract(seed_value: int, wave: int) -> void:
 	_sync_shots()
 
 
+## v3.4: the title's attract shows a saved run from its first tick (replayed in State.TITLE). It
+## ends after Catalog.ATTRACT_REPLAY_SECONDS, at the end of the log or on a desync, and the attract
+## carries on with bot waves.
+func start_replay_attract(log: ReplayLog) -> void:
+	_reset(log.run_seed, log.mode as RunModes.Mode, 1)
+	attract = true
+	_attract_over_ticks = -1
+	directed_waves = true
+	replay = ReplayPlayer.new(log)
+	_set_state(State.TITLE)
+	_sync_shots()
+
+
+## The next attract: the saved replay every ATTRACT_REPLAY_EVERY-th time, else the next bot wave.
+func _next_attract() -> void:
+	attract_runs += 1
+	var from_replay := replay != null
+	if attract_replay != null and not from_replay and attract_runs % Catalog.ATTRACT_REPLAY_EVERY == 0:
+		start_replay_attract(attract_replay)
+		return
+	var wave := Catalog.ATTRACT_WAVES[0] if from_replay else next_attract_wave(wave_number)
+	start_attract(sim.run_seed + RESTART_SEED_STRIDE, wave)
+
+
+## True while an attract replay has nothing on the field and its next call is a while off (the
+## player was reading a draft): the title fast-forwards through it.
+func replay_idle() -> bool:
+	return replay != null and sim.enemies.is_empty() and sim.interceptors.is_empty() \
+		and sim.explosions.is_empty() and sim.spawns_remaining() == 0
+
+
 ## The attract wave after `wave` in Catalog.ATTRACT_WAVES (wraps).
 static func next_attract_wave(wave: int) -> int:
 	var i := Catalog.ATTRACT_WAVES.find(wave)
@@ -81,6 +122,8 @@ static func next_attract_wave(wave: int) -> int:
 func _reset(seed_value: int, run_mode: RunModes.Mode, first_wave: int) -> void:
 	mode = run_mode
 	attract = false
+	recorder = null
+	replay = null
 	sim = BattleSim.new(seed_value)
 	selector.set_auto()
 	paused = false
@@ -131,13 +174,18 @@ func handle_tap(world: Vector2) -> void:
 	if silo >= 0:
 		selector.arm(silo)
 		return
-	sim.queue_command(selector.command_for(world, sim.tick))
+	var command := selector.command_for(world, sim.tick)
+	command.target = ReplayLog.quantize(command.target)
+	if recorder != null:
+		recorder.add_fire(command)
+	sim.queue_command(command)
 
 
 func _process(delta: float) -> void:
 	if sim == null or paused or not auto_step:
 		return
-	_accumulator += delta * time_scale
+	var speed := Catalog.ATTRACT_IDLE_SPEED if replay_idle() else 1.0
+	_accumulator += delta * time_scale * speed
 	var steps := 0
 	while _accumulator >= BattleSim.DT - STEP_EPSILON and steps < MAX_STEPS_PER_FRAME:
 		_accumulator -= BattleSim.DT
@@ -158,6 +206,8 @@ func accepts_fire() -> bool:
 
 func advance_ticks(count: int) -> void:
 	for _i: int in count:
+		if replay != null:
+			replay.apply_due(sim)
 		sim.step()
 		state_ticks += 1
 		var events := sim.drain_events()
@@ -169,9 +219,15 @@ func advance_ticks(count: int) -> void:
 func _advance_flow() -> void:
 	match state:
 		State.TITLE:
-			if attract and _attract_over_ticks >= 0 and state_ticks - _attract_over_ticks >= _ticks(Catalog.ATTRACT_RESTART_SECONDS):
-				attract_runs += 1
-				start_attract(sim.run_seed + RESTART_SEED_STRIDE, next_attract_wave(wave_number))
+			if replay != null:
+				if replay.desynced:
+					replay_rejected = true
+					attract_replay = null
+				if replay.desynced or state_ticks >= _ticks(Catalog.ATTRACT_REPLAY_SECONDS) \
+						or (_attract_over_ticks >= 0 and state_ticks - _attract_over_ticks >= _ticks(Catalog.ATTRACT_RESTART_SECONDS)):
+					_next_attract()
+			elif attract and _attract_over_ticks >= 0 and state_ticks - _attract_over_ticks >= _ticks(Catalog.ATTRACT_RESTART_SECONDS):
+				_next_attract()
 		State.WAVE_INTRO:
 			if state_ticks >= _ticks(Catalog.WAVE_INTRO_SECONDS):
 				_begin_combat()
@@ -187,6 +243,8 @@ func _advance_flow() -> void:
 
 
 func _open_draft() -> void:
+	if recorder != null:
+		recorder.add(sim.tick, ReplayLog.Op.DRAFT_OPEN)
 	var offer := sim.open_draft()
 	if offer.is_empty():
 		_next_wave()
@@ -199,6 +257,8 @@ func _open_draft() -> void:
 func pick(index: int) -> bool:
 	if state != State.DRAFT or paused:
 		return false
+	if recorder != null:
+		recorder.add(sim.tick, ReplayLog.Op.PICK, index)
 	var def := sim.pick_draft(index)
 	if def == null:
 		return false
@@ -211,6 +271,8 @@ func pick(index: int) -> bool:
 func reroll() -> bool:
 	if state != State.DRAFT or paused or not sim.draft.can_reroll():
 		return false
+	if recorder != null:
+		recorder.add(sim.tick, ReplayLog.Op.REROLL)
 	draft_changed.emit(sim.reroll_draft())
 	return true
 
@@ -226,6 +288,8 @@ static func _ticks(seconds: float) -> int:
 
 func _begin_combat() -> void:
 	if directed_waves:
+		if recorder != null:
+			recorder.add(sim.tick, ReplayLog.Op.WAVE, wave_number, sim.score)
 		sim.start_directed_wave(wave_number)
 	else:
 		sim.start_wave(wave_number, [] as Array[SimSpawn])
@@ -237,7 +301,10 @@ func _handle_events(events: Array[SimEvent]) -> void:
 		return
 	if attract:
 		for e: SimEvent in events:
-			if (e.type == SimEvent.Type.WAVE_CLEAR or e.type == SimEvent.Type.GAME_OVER) and _attract_over_ticks < 0:
+			# A bot attract ends with its one wave; a replay at game over or once its log has run out.
+			var over := e.type == SimEvent.Type.GAME_OVER or (e.type == SimEvent.Type.WAVE_CLEAR \
+				and (replay == null or replay.finished()))
+			if over and _attract_over_ticks < 0:
 				_attract_over_ticks = state_ticks
 		sim_events.emit(events)
 		return

@@ -259,7 +259,8 @@ Reduce motion (shake ×0.25, no zoom punch, slow-mo keeps time scaling but no ca
                "color_safe": false, "master": 1.0, "music": 0.8, "sfx": 1.0, "show_fps": false},
   "history": [{"score": 0, "wave": 0, "victory": false, "seed": 0, "mode": "run", "utc": ""}],
   "profile": {"initials": "AAA"},
-  "leaderboard": [{"initials": "AAA", "score": 0, "wave": 0, "mode": "run", "utc": ""}]
+  "leaderboard": [{"initials": "AAA", "score": 0, "wave": 0, "mode": "run", "utc": ""}],
+  "replay": [1, 0, 0, 0]
 }
 ```
 

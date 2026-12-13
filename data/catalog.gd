@@ -59,6 +59,11 @@ const RETRY_DELAY_SECONDS := 1.0
 const ATTRACT_WAVES: Array[int] = [4, 7, 5, 11, 9, 13]
 const ATTRACT_SKILL := &"ace"
 const ATTRACT_RESTART_SECONDS := 2.0
+## v3.4 (D046): every ATTRACT_REPLAY_EVERY-th attract plays the saved best run for up to
+## ATTRACT_REPLAY_SECONDS of sim time, fast-forwarding ATTRACT_IDLE_SPEED× through empty skies.
+const ATTRACT_REPLAY_EVERY := 3
+const ATTRACT_REPLAY_SECONDS := 75.0
+const ATTRACT_IDLE_SPEED := 4.0
 ## Boss waves spend this share of B(w) on escorts (DESIGN §7).
 const BOSS_ESCORT_SHARE := 0.6
 ## Minimum share of the escort budget spent on Standard ICBMs: waves 2–4 (DESIGN §7) / later waves.
